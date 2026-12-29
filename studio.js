@@ -35,7 +35,7 @@ actions['set-engine']=async v=>{
     finally{modelLoading=false;report('')}
   }
   mode=v;closeDialog()
-  if(screenId==='music')preserveAudio()
+  if(screenId==='music'){preserveAudio();music.cache.clear();music.error=''}
   render();toast(engineLabel())
 }
 function newChat(scenario=0){
@@ -103,7 +103,7 @@ Object.assign(actions,{
   'save-chat':i=>{const t=chat.turns[i];editNote({en:t.reply,fa:t.fa},'AI Tutor')},
   'save-correction':i=>{const t=chat.turns[i];editNote({en:t.correction,memo:t.reason},'AI Tutor')}
 })
-function emptyMusic(){return {file:null,url:'',name:'',segments:[],lyrics:'',pairs:[],busy:false,recording:null,loop:-1,time:0,error:''}}
+function emptyMusic(){return {phase:'',cache:new Map(),captured:false,file:null,url:'',name:'',segments:[],lyrics:'',pairs:[],busy:false,recording:null,loop:-1,time:0,error:''}}
 let music=emptyMusic()
 const stamp=s=>Math.floor((s||0)/60)+':'+pad(Math.floor((s||0)%60))
 function preserveAudio(){
@@ -141,83 +141,171 @@ function songLine(c,i){
     ${c.start!=null&&music.url?round('loop','Repeat2','Loop this line',i,music.loop===i?'tint':''):''}
     ${round('save-line','Bookmark','Save to notebook',i)}</div>`
 }
+function musicProblem(){
+  if(!music.error)return ''
+  const code=music.errorCode
+  const alternate=music.phase==='speech'&&!['SILENCE','SHORT','DECODE','LENGTH','SIZE'].includes(code)
+  return `<div class="lab-error" role="alert">${fa(music.error,'error')}
+    <small>${music.phase==='speech'?'Speech recognition':'Persian translation'} · ${esc(code)}</small>
+    ${music.detail?`<details><summary>Technical details</summary><code>${esc(music.detail)}</code></details>`:''}
+    <div class="row">${alternate?btn('light','Try smaller model','subtle')+(AudioLab.supportsTrack()?btn('browser-prompt','Use browser speech','subtle'):''):''}
+      ${music.phase==='translation'?btn('translate','Retry translation','subtle')+btn('external-prompt','Open in Google Translate','link'):''}</div></div>`
+}
+function musicControls(){
+  const disabled=music.busy||music.recording?'disabled':''
+  const voice=music.recording
+  const ext=music.file?.type?.includes('mp4')?'m4a':music.file?.type?.includes('ogg')?'ogg':'webm'
+  return `<section class="panel padded source">
+    <div class="source-art"><span class="art art-0"></span></div>
+    <h2>${music.url?'Your audio':'Choose your audio'}</h2>
+    ${voice?`<p class="hint">Recording audio · up to 3 minutes</p>${btn('stop','<i class="record-dot"></i> Stop recording','subtle full')}`:`
+      ${music.url?`<strong dir="auto">${esc(music.name)}</strong><audio id="track" controls src="${esc(music.url)}"></audio>
+        ${music.captured?`<a class="link" href="${esc(music.url)}" download="LingoBeat-recording.${ext}">${icon('Download',16)} Save recording</a>`:''}
+        ${btn('translate-audio',icon('Languages',18)+'Translate recording','primary full','',disabled)}
+        ${btn('transcribe','Transcribe only','link','',disabled)}
+        ${AudioLab.supportsTrack()?btn('browser-prompt','Use browser speech','link','',disabled):''}`:
+        fa('از بخشی که خواننده می‌خونه حدود ۱۵ تا ۳۰ ثانیه ضبط کن. برای آهنگ داخل مرورگر، تب پخش و اشتراک صدای اون رو انتخاب کن.','muted')}
+      <input type="file" id="upload" accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg,.flac" hidden>
+      ${btn('upload',icon('Upload',18)+(music.url?'Change audio':'Open audio'),(music.url?'subtle':'primary')+' full','',disabled)}
+      <div class="row">${btn('capture',icon('Mic',18)+'Mic','subtle','mic',disabled)}${btn('capture',icon('MonitorUp',18)+'Tab audio','subtle','tab',disabled)}</div>`}
+    <p class="hint">Use audio you have permission to share. Record up to 3 min, or open a file up to 24 MB and 10 min. Save a recording before closing this page.</p>
+    ${!music.file?btn('sample','Try original sample lines '+icon('ArrowRight',17),'link','',disabled):''}
+  </section>`
+}
 views.music=()=>{
   const locked=music.busy||music.recording?'disabled':''
-  return heading('Music Lab','Listen closely, translate and save the lines you love.',engineButton())+
-    `<div class="music-layout"><section class="panel padded source">
-      <div class="source-art"><span class="art art-0"></span></div>
-      <h2>Bring your own audio</h2>
-      ${fa('فایل صوتی خودت رو باز کن یا با اجازه بخشی از آهنگ در حال پخش رو ضبط کن.','muted')}
-      ${music.recording?btn('stop','<i class="record-dot"></i> Stop recording','subtle full'):`
-      <input type="file" id="upload" accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg,.flac" hidden>
-      ${btn('upload',icon('Upload',18)+'Open audio','primary full','',locked)}
-      <div class="row">${btn('capture',icon('Mic',18)+'Mic','subtle','mic',locked)}${btn('capture',icon('MonitorUp',18)+'Tab audio','subtle','tab',locked)}</div>`}
-      <p class="hint">Only use audio you have permission to share. Select a browser tab with audio enabled. Only its audio is recorded, up to 3 min. Files up to 24 MB or 10 min.</p>
-      ${music.url?`<strong dir="auto">${esc(music.name)}</strong><audio id="track" controls src="${esc(music.url)}"></audio>
-        ${btn('transcribe',icon('AudioLines',18)+'Transcribe audio','subtle full','',locked)}
-        <p class="hint">Speech recognition runs here after a model download. Singing can be misheard. Check the words before translating.</p>`:''}
-      ${btn('sample','Try original sample lines '+icon('ArrowRight',17),'link','',locked)}
-    </section>
+  const translator=mode==='guided'?'Local Persian':engineLabel()
+  const t=btn('music-mode',icon('Languages',17)+translator+icon('ChevronDown',15),'subtle engine','',locked)
+  return heading('Music Lab','Turn your own English audio into a bilingual lesson.',t)+
+    `<div class="music-layout">${musicControls()}
     <section class="panel padded editor">
       <div class="section-head"><h2>Lyrics</h2>${btn('clear-music','Clear','link','',locked)}</div>
-      <textarea id="lyrics" aria-label="Lyrics" maxlength="12000" rows="8" placeholder="Paste your own English lines here, or transcribe your audio…" ${locked}>${esc(music.lyrics)}</textarea>
+      <div class="lab-steps">
+        <span class="${music.phase==='speech'&&music.busy?'current':music.lyrics?'done':''}">1 · English transcript</span>
+        <span class="${music.phase==='translation'&&music.busy?'current':music.pairs.length?'done':''}">2 · Persian translation</span>
+      </div>
+      ${music.busy?`<p role="status" id="model-progress">${esc(modelReport)}</p>`:''}
+      ${musicProblem()}
+      <textarea id="lyrics" aria-label="Lyrics" maxlength="12000" rows="7" placeholder="Paste your own English lines, or choose audio to get started…" ${locked}>${esc(music.lyrics)}</textarea>
       <div class="toolbar"><span class="muted">English ${icon('ArrowRight',15)} <span lang="fa">فارسی</span></span>
         ${btn('translate',icon('Languages',18)+'Translate','primary','',locked)}</div>
-      ${music.busy?`<p role="status" id="model-progress">${esc(modelReport)}</p>`:''}
-      ${music.error?fa(music.error,'error'):''}
-      ${music.pairs.length?`<div class="translations"><div class="tip song-quiz"><span>Test your listening</span>${btn('cloze',icon('ListChecks',17)+'Fill the gaps','subtle')}</div><div class="phrases">${music.pairs.map(songLine).join('')}</div></div>`:fa('هر جمله رو در یک خط بنویس. برای ترجمهٔ متن تازه، هوش مصنوعی رو از بالای صفحه فعال کن.','hint')}
+      ${music.pairs.length?`<div class="translations"><div class="tip song-quiz"><span>Test your listening</span>${btn('cloze',icon('ListChecks',17)+'Fill the gaps','subtle')}</div><div class="phrases">${music.pairs.map(songLine).join('')}</div></div>`:''}
+      ${fa('قبل از ترجمه می‌تونی کلمات رو اصلاح کنی. اگر تعداد خط‌ها ثابت بمونه، زمان پخش هر خط حفظ می‌شه.','hint')}
+      ${fa('بار اول، تشخیص صدا حدود ۹۰ مگابایت دانلود داره.'+(mode==='guided'?' مترجم فارسی حدود ۶۴۰ مگابایت دیگه دانلود می‌کنه. نیازی به فعال‌کردن مربی نیست.':mode==='server'?' متن برای ترجمه به سرویس هوش مصنوعی سرور فرستاده می‌شه.':''),'hint')}
     </section></div>`
 }
-function addFile(blob,name){
-  if(!blob.size||blob.size>24*1024*1024){redraw();return toast('Choose an audio file under 24 MB.')}
-  clearTrack();music.file=blob;music.name=name;music.url=URL.createObjectURL(blob);redraw()
+function addFile(blob,name,captured=false){
+  if(!blob.size||blob.size>24*1024*1024){redraw();return toast('ضبط خالیه یا حجم فایل بیشتر از ۲۴ مگابایته.')}
+  clearTrack();music.file=blob;music.name=name;music.captured=captured;music.url=URL.createObjectURL(blob);redraw()
 }
-async function musicTask(label,work){
-  if(music.busy)return
+async function musicTask(phase,work){
+  if(music.busy||music.recording||modelLoading)return false
   const current=music
-  music.busy=true;music.error='';music.loop=-1;preserveAudio();report(label);redraw()
-  try{await work(current)}catch(e){current.error=friendlyError(e)}
-  finally{current.busy=false;if(current===music&&screenId==='music'){preserveAudio();redraw()}}
+  current.busy=true;current.phase=phase;current.error='';current.loop=-1
+  preserveAudio();report(phase==='speech'?'Reading audio…':'Preparing translation…');redraw()
+  const update=value=>{if(current===music&&screenId==='music')report(value)}
+  try{
+    await work(current,update)
+    return current===music
+  }catch(e){
+    current.errorCode=e.code&&typeof e.code==='string'?e.code:e.name||'Error'
+    const detail=e.cause?.message||e.message||''
+    current.detail=/[\u0600-\u06ff]/.test(detail)?'':detail.slice(0,320)
+    current.error=/[\u0600-\u06ff]/.test(e.message)?e.message:phase==='speech'?
+      'تبدیل ضبط به متن انجام نشد. جزئیات خطا رو ببین یا از روش دیگه استفاده کن.':
+      'ترجمهٔ فارسی کامل نشد. متن انگلیسی حفظ شده. دوباره امتحان کن.'
+    return false
+  }finally{
+    current.busy=false
+    if(current===music&&screenId==='music'){preserveAudio();redraw()}
+  }
+}
+function transcriptRows(){
+  return music.lyrics.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 }
 async function translate(){
-  const rows=music.lyrics.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
-  if(!rows.length)return toast('اول چند خط انگلیسی بنویس.')
+  const rows=transcriptRows()
+  if(!rows.length){
+    if(music.file)return fromAudio('normal',true)
+    return toast('اول یک ضبط یا چند خط انگلیسی وارد کن.')
+  }
   if(music.lyrics.length>12000||rows.length>150||rows.some(r=>r.length>350))return toast('حداکثر ۱۵۰ خط با ۳۵۰ حرف در هر خط وارد کن.')
   const lookup=new Map([...course.sample,...course.units.flatMap(u=>u.cards.map(c=>[c.en,c.fa]))].map(([en,fa])=>[Learn.normal(en),fa]))
-  if(mode==='guided'&&rows.some(r=>!lookup.has(Learn.normal(r))))return engineDialog()
-  await musicTask('Translating…',async target=>{
-    target.pairs=[]
+  const selected=mode
+  return musicTask('translation',async(target,update)=>{
     const synced=rows.length===target.segments.length
+    target.pairs=[]
+    const next=[]
     for(let i=0;i<rows.length;){
+      if(target!==music)return
       let size=1
-      while(size<4&&i+size<rows.length&&rows.slice(i,i+size+1).join('').length<=380)size++
+      if(selected!=='guided')while(size<4&&i+size<rows.length&&rows.slice(i,i+size+1).join('').length<=380)size++
       const group=rows.slice(i,i+size)
-      const translated=group.map(x=>lookup.get(Learn.normal(x)))
-      const lines=translated.every(Boolean)?translated:(await Intelligence.ask(mode,'translate',{lines:group},report)).lines
-      if(music!==target)return
-      target.pairs.push(...group.map((en,j)=>({...synced?target.segments[i+j]:{},en,fa:lines[j]})))
-      i+=group.length;report(`Translated ${i} of ${rows.length} lines`)
+      const known=group.map(x=>lookup.get(Learn.normal(x))||target.cache.get(x))
+      const status=msg=>update(`${i+1} / ${rows.length} · ${msg}`)
+      const lines=known.every(Boolean)?known:selected==='guided'?
+        [await AudioLab.persian(group[0],status)]:
+        (await Intelligence.ask(selected,'translate',{lines:group},status)).lines
+      if(target!==music)return
+      for(const [j,en] of group.entries()){
+        target.cache.set(en,lines[j])
+        next.push({...(synced?target.segments[i+j]:{}),en,fa:lines[j]})
+      }
+      i+=group.length
+      target.pairs=next.slice()
+      update(`Translated ${i} of ${rows.length} lines`)
     }
     Learn.award(state,'music-'+Learn.day(),5);save()
   })
 }
+async function fromAudio(method,withTranslation){
+  const original=music
+  if(!original.file||original.busy)return
+  if(withTranslation&&transcriptRows().length&&method==='normal')return translate()
+  const ok=await musicTask('speech',async(target,update)=>{
+    const segments=method==='browser'?await AudioLab.browserSpeech(target.file,update):
+      await AudioLab.transcribe(target.file,update,method==='light')
+    target.segments=segments
+    target.lyrics=segments.map(s=>s.text).join('\n')
+    target.pairs=[];target.cache.clear()
+  })
+  if(ok&&withTranslation&&original===music&&screenId==='music')return translate()
+}
 Object.assign(actions,{
+  'music-mode':()=>showDialog('Persian translation',`<div class="choices">
+    ${btn('set-engine',icon('Languages')+'<span><strong>Local Persian</strong><small>Specialised English to Persian translation on your device. First download about 640 MB. No GPU or API key needed.</small></span>','choice '+(mode==='guided'?'selected':''),'guided')}
+    ${btn('set-engine',icon('Laptop')+'<span><strong>On-device AI</strong><small>Use the tutor model instead. Requires WebGPU and a download of about 1 GB.</small></span>','choice '+(mode==='local'?'selected':''),'local')}
+    ${hasAI?btn('set-engine',icon('Cloud')+'<span><strong>Server AI</strong><small>Send the transcript to the configured OpenAI service. Requires sign-in.</small></span>','choice '+(mode==='server'?'selected':''),'server'):''}</div>
+    ${fa('انتخاب این گزینه‌ها حالت مربی رو هم تغییر می‌ده. مترجم فارسی محلی از حالت تمرینی مربی جداست.','hint')}`),
+  'browser-prompt':()=>showDialog('Use browser speech?',`
+    ${fa('این روش همین ضبط رو با سرعت عادی به سرویس گفتار مرورگر می‌ده. ممکنه صدا برای پردازش به سرورهای ارائه‌دهندهٔ مرورگر ارسال بشه. فقط در صورت موافقت ادامه بده.')}
+    <p class="hint">This can end early during instrumental breaks. Check the transcript before translating.</p>
+    <div class="row">${btn('close','Cancel','subtle')}${btn('browser-speech','Use browser speech','primary')}</div>`),
+  'browser-speech':()=>{closeDialog();return fromAudio('browser',false)},
+  'external-prompt':()=>{
+    const text=music.lyrics.trim()
+    if(!text)return
+    if(text.length>4500)return toast('برای این روش، متن رو به بخش‌های کمتر از ۴۵۰۰ حرف تقسیم کن.')
+    showDialog('Open Google Translate?',`${fa('با زدن دکمهٔ زیر، متن داخل کادر برای ترجمه به گوگل فرستاده می‌شه و در یک تب جدید باز می‌شه. فایل صوتی ارسال نمی‌شه. آدرس صفحه شامل متن خواهد بود.')}
+    <div class="row">${btn('close','Cancel','subtle')}
+    <a class="link" rel="noopener noreferrer" target="_blank" href="https://translate.google.com/?sl=en&amp;tl=fa&amp;text=${esc(encodeURIComponent(text))}&amp;op=translate">Send text to Google</a></div>`)
+  },
   upload:()=>$('#upload').click(),
   capture:async source=>{
     const current=music
     try{
+      preserveAudio()
       const recording=await AudioLab.record(source,b=>{
-        if(screenId==='music'&&music===current){music.recording=null;addFile(b,source==='tab'?'Tab recording':'Mic recording')}
+        if(screenId==='music'&&music===current){music.recording=null;addFile(b,source==='tab'?'Tab recording':'Mic recording',true)}
       })
       if(screenId!=='music'||current!==music)return recording.stop(true)
-      preserveAudio();music.recording=recording;redraw()
+      music.recording=recording;redraw()
     }catch(e){toast(friendlyError(e))}
   },
   stop:()=>music.recording?.stop(),
-  transcribe:()=>musicTask('Preparing…',async target=>{
-    target.segments=await AudioLab.transcribe(target.file,report)
-    target.lyrics=target.segments.map(s=>s.text).join('\n');target.pairs=[]
-  }),
+  transcribe:()=>fromAudio('normal',false),
+  'translate-audio':()=>fromAudio('normal',true),
+  light:()=>fromAudio('light',true),
   'clear-music':()=>{clearTrack();redraw()},
   sample:()=>{clearTrack();music.lyrics=course.sample.map(p=>p[0]).join('\n');return translate()},
   translate,

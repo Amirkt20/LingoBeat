@@ -25,6 +25,10 @@ document.addEventListener('input',e=>{
   if(e.target.name==='text')chat.draft=e.target.value
   if(e.target.id==='lyrics'){
     music.lyrics=e.target.value
+    if(music.error){music.error='';$('.lab-error')?.remove()}
+    const step=$('.lab-steps span')
+    if(step)step.classList.toggle('done',!!music.lyrics.trim())
+    $('.lab-steps span:last-child')?.classList.remove('done')
     if(music.pairs.length){music.pairs=[];music.loop=-1;$('.translations')?.remove()}
   }
 })

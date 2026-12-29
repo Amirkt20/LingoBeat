@@ -122,7 +122,7 @@ test('PDF export builds a paged PDF and points to a valid cross-reference table'
 })
 
 // Exercise production renderers and handlers without a browser or external account.
-export async function harness(){
+export async function harness({stubModels=false}={}){
   const nodes={},store={}
   function node(selector){
     if(selector==='#track')return null
@@ -137,7 +137,9 @@ export async function harness(){
   const run=code=>runInContext(code,context)
   const index=await readFile(new URL('index.html',import.meta.url),'utf8')
   for(const [,file]of index.matchAll(/<script defer src="(.+?)"/g)) {
-    run(await readFile(new URL(file,import.meta.url),'utf8'))
+    let source=await readFile(new URL(file,import.meta.url),'utf8')
+    if(stubModels&&file==='audio.js')source=source.replace(/import\('https:[^']+'\)/g,'fakeLibrary()')
+    run(source)
   }
   return {run,nodes,store}
 }
@@ -216,4 +218,130 @@ test('tab capture discards video, releases every track and stops on navigation',
   run("AudioLab.cancel()")
   assert.equal(run('tracks.every(t=>t.stopped)'),true)
   assert.equal(run('saved'),false)
+})
+
+async function musicHarness(){
+  const env=await harness({stubModels:true})
+  env.run(`
+    let level=0.1, duration=12, asrCalls=0, mtCalls=0, broken='', lastConfig, lastTranslation
+    let clip={size:24000,arrayBuffer:async()=>new ArrayBuffer(16)}
+    class OfflineAudioContext {
+      constructor(channels,length,hz){if(hz!==16000)throw Error('wrong sample rate')}
+      async decodeAudioData(){
+        return {numberOfChannels:1,duration,getChannelData:()=>new Float32Array(16000*duration).fill(level)}
+      }
+    }
+    const caches={open:async()=>{throw Error('storage denied')}}
+    const fakeLibrary=async()=>{
+      if(broken==='engine')throw Error('module load failed')
+      const config={allowLocalModels:true,useBrowserCache:true,backends:{onnx:{wasm:{}}}}
+      lastConfig=config
+      return {env:config,pipeline:async(kind,model,opts)=>{
+        if(kind==='translation'&&broken==='translation')throw Error('download failed')
+        if(kind==='automatic-speech-recognition'&&broken==='asr'&&model.includes('base'))throw Error('unavailable')
+        if(kind==='translation')return async(text,options)=>{
+          lastTranslation=options;mtCalls++
+          return [{translation_text:'چراغ رو خاموش کن.'}]
+        }
+        return async(samples,params)=>{
+          asrCalls++
+          if(broken==='timestamps'&&params.return_timestamps)throw Error('no timestamps')
+          if(broken==='timestamps')return {text:'Turn the light off.'}
+          return {chunks:[{text:'[Music]',timestamp:[0,1]},{text:'Turn the light off.',timestamp:[1,6]},{text:'Turn the light off.',timestamp:[6,12]}]}
+        }
+      }}
+    }
+    go('music');music.file=clip;music.name='Mic recording';music.captured=true;music.url='blob:sample'
+  `)
+  return env
+}
+test('Music Lab transcribes and translates unknown lines in default mode without the tutor',async()=>{
+  const {run,nodes}=await musicHarness()
+  await run("actions['translate-audio']()")
+  assert.equal(run("mode"),'guided')
+  assert.equal(run('music.error'),'')
+  assert.equal(run('music.pairs.length'),2)
+  assert.equal(run('music.pairs[1].start'),6)
+  assert.equal(run('music.pairs[0].fa'),'چراغ رو خاموش کن.')
+  assert.equal(run('lastTranslation.tgt_lang'),'fa')
+  assert.equal(run('lastTranslation.src_lang'),'en')
+  assert.equal(run('lastConfig.useBrowserCache'),false)
+  assert.equal(run('lastConfig.backends.onnx.wasm.numThreads'),1)
+  assert.equal(run('mtCalls'),1)
+  assert.match(nodes['#view'].innerHTML,/Save recording/)
+  await run("actions['translate-audio']()")
+  assert.equal(run('asrCalls'),1)
+})
+test('unavailable transcription model leaves the recording intact for smaller-model retry',async()=>{
+  const {run,nodes}=await musicHarness()
+  await run("broken='asr';actions.translate()")
+  assert.equal(run("music.errorCode"),'ASR-MODEL')
+  assert.equal(run("music.file===clip"),true)
+  assert.equal(run("music.lyrics"),'')
+  assert.match(nodes['#view'].innerHTML,/Try smaller model/)
+  await run('actions.light()')
+  assert.equal(run('music.pairs.length'),2)
+  assert.equal(run('music.error'),'')
+})
+test('failed translation keeps the transcript and retries without running speech twice',async()=>{
+  const {run,nodes}=await musicHarness()
+  await run("broken='translation';actions.translate()")
+  assert.equal(run("music.errorCode"),'FA-MODEL')
+  assert.equal(run('music.phase'),'translation')
+  assert.match(run('music.lyrics'),/Turn the light off/)
+  assert.match(nodes['#view'].innerHTML,/Retry translation/)
+  assert.doesNotMatch(nodes['#view'].innerHTML,/https:\/\/translate.google.com/)
+  await run("broken='';actions.translate()")
+  assert.equal(run('asrCalls'),1)
+  assert.equal(run('music.pairs.length'),2)
+})
+test('silence, very short clips and missing runtime return different diagnostics',async()=>{
+  const {run}=await musicHarness()
+  await run("level=0;actions.transcribe()")
+  assert.equal(run("music.errorCode"),'SILENCE')
+  await run("duration=0.25;actions.transcribe()")
+  assert.equal(run("music.errorCode"),'SHORT')
+  await run("duration=10;level=0.1;broken='engine';actions.transcribe()")
+  assert.equal(run("music.errorCode"),'ENGINE')
+  assert.equal(run('music.file===clip'),true)
+  await run("broken='';actions.transcribe()")
+  assert.equal(run('music.error'),'')
+})
+test('timestamp failures fall back to plain text and invalid segments are filtered',async()=>{
+  const {run}=await musicHarness()
+  await run("broken='timestamps';actions.transcribe()")
+  assert.equal(run('music.lyrics'),'Turn the light off.')
+  assert.equal(run('asrCalls'),2)
+  assert.throws(()=>run("AudioLab.extract({text:'[Music]'},9)"),{code:'NO-WORDS'})
+  assert.equal(run("AudioLab.extract({chunks:[{text:'Hello'}]},5)[0].start"),null)
+})
+test('browser speech starts with a track only after explicit confirmation',async()=>{
+  const {run,nodes}=await musicHarness()
+  run(`
+    globalThis.navigator={userAgent:'Chrome/155.0'}
+    let starts=0
+    const track={readyState:'live',stop(){this.readyState='ended'}}
+    class AudioContext {
+      async resume(){} async close(){}
+      createBuffer(){return {copyToChannel(){}}}
+      createMediaStreamDestination(){return {stream:{getAudioTracks:()=>[track],getTracks:()=>[track]}}}
+      createBufferSource(){return {start(){},connect(){},disconnect(){}}}
+    }
+    window.SpeechRecognition=class {
+      start(t){
+        if(t!==track)throw Error('expected provided audio')
+        starts++;this.onstart()
+        const result=[{transcript:'Turn the light off.'}];result.isFinal=true
+        this.onresult({resultIndex:0,results:[result]});this.onend()
+      }
+    }
+    actions['browser-prompt']()
+  `)
+  assert.equal(run('starts'),0)
+  assert.match(nodes['#dialog'].innerHTML,/Use browser speech/)
+  await run("actions['browser-speech']()")
+  assert.equal(run('starts'),1)
+  assert.equal(run('track.readyState'),'ended')
+  assert.equal(run('music.lyrics'),'Turn the light off.')
+  assert.equal(run('mtCalls'),0)
 })

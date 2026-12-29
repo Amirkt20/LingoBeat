@@ -141,7 +141,7 @@ views.settings=()=>heading('Settings','Personalise your learning space.')+
       <input type="file" id="import-backup" accept="application/json,.json" hidden>
       <div class="row">${btn('backup',icon('Download',17)+'Export','subtle')}${btn('pick-backup',icon('Upload',17)+'Import','subtle')}</div></div>
       <div class="panel padded stack"><h2>Practice mode</h2>${engineButton()}
-        <p class="muted">On-device AI needs an initial download. Browser voice dictation can send speech to your browser provider. Music transcription runs on your device.</p></div>
+        <p class="muted">On-device AI needs an initial download. Browser voice dictation can send speech to your browser provider. Music transcription runs locally unless you explicitly select browser speech.</p></div>
     </section>
   </div>`
 forms.preferences=d=>{

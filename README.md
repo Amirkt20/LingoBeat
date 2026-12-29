@@ -10,7 +10,7 @@ An English study app for Persian speakers. Practise a conversation, turn your ow
 
 برای شروع مکالمهٔ آزاد، در صفحهٔ مربی روی انتخاب حالت تمرین بزن و مدل روی دستگاه را فعال کن. دانلود اولیه به اینترنت و حدود یک گیگابایت فضا نیاز دارد. حالت تمرینی بدون مدل، فقط چند اشتباه رایج را بررسی می‌کند.
 
-برای تمرین با موسیقی، فایل خودت را باز کن یا صدای یک تب را با اجازه ضبط کن. بعد از استخراج متن، کلمات را بررسی کن و ترجمه را بزن. برای دریافت خروجی از تمام یادداشت‌ها، جست‌وجوی دفترچه را پاک کن و دکمهٔ دانلود را بزن.
+برای تمرین با موسیقی، صدای تب پخش را با اجازه ضبط کن یا فایل خودت را باز کن. دکمهٔ ترجمهٔ ضبط، اول متن انگلیسی را استخراج و بعد آن را به فارسی ترجمه می‌کند. مترجم فارسی جدا از مربی اجرا می‌شود. در صورت بروز خطا، پیش از بستن صفحه فایل ضبط را ذخیره کن.
 
 ## Start
 
@@ -33,11 +33,20 @@ Open [localhost:4173](http://localhost:4173). The app only listens on loopback b
 - In AI Tutor, choose a scenario, speak or type, listen to replies and review corrections. The mic uses browser dictation and sends the recognized sentence. Your browser may use a remote voice service. Use the bookmark or say “save this” to open the note editor. Recent chat and audio stay in memory and disappear at sign-out or refresh.
 - Save, edit, dictate or search notes in either language. Bilingual notes automatically join the review deck. Download PDF exports the current search results or all notes when the search is empty. Image-based pages preserve Persian shaping. Use the document icon to print a text version with your browser’s Save as PDF.
 
+## Translate a recording
+
+1. Open Music Lab. Use **Tab audio** with the correct browser tab and enable audio sharing, or use **Mic** or **Open audio**. Try 15–30 seconds of clear vocals first.
+2. Stop recording and press Play to check it. Use **Save recording** before leaving the page if you want to keep it. The app does not retain audio between page loads.
+3. **Translate recording** runs English speech recognition and then Persian translation. With **Transcribe only**, you can check and edit the words first. Editing the text and pressing Translate reuses that transcript.
+4. The default **Local Persian** setting works with the tutor in guided mode. The English speech model needs about 90 MB initially and [M2M100](https://huggingface.co/Xenova/m2m100_418M) adds roughly 640 MB. Browser caches may be unavailable for local files. When possible, run the app on localhost for persistent model caching.
+
+**Troubleshooting.** A silent, invalid or very short recording is reported before loading the models. If local transcription fails, retry the same audio with the smaller model. In compatible desktop Chrome builds, **Use browser speech** offers a separately confirmed fallback. It can send the selected recording to the browser's speech service and may end early when singing stops. If Persian translation fails, edit the preserved transcript and retry. Opening the optional Google Translate link sends only the displayed text to Google after a separate confirmation. The text may appear in browser history. No song is retrieved by name.
+
 ## AI options
 
 | Mode | Capability | Requirements |
 | --- | --- | --- |
-| Guided practice | Five scripted scenarios, limited English grammar checks and known course/sample translations | Included offline |
+| Guided practice | Five scripted scenarios, limited grammar checks and course/sample translations. Music Lab uses its own translator for new text | Included offline for known phrases. Extra music models download on first use |
 | On-device AI | Free conversation, corrections and translation of new lines | Select Guided practice → On-device AI. WebGPU, sufficient memory and an initial download of roughly 1 GB |
 | Server AI | Structured replies and translations via the OpenAI Responses API | Start the server with an API key, sign in and choose Server AI |
 
@@ -59,6 +68,6 @@ For multiple replicas, expose instances through a TLS load balancer, set `APP_OR
 
 ## Verification
 
-`npm test` exercises the course, scheduling, signed-in API against temporary SQLite, optimistic writes, simulated model requests, PDF layout logic, note persistence, scripted conversations, tab capture lifecycle and all main view renderers in a lightweight test harness. It does not launch a graphical browser, use a physical microphone, call a paid model or run PostgreSQL. Check those integrations in the target environment before a public launch.
+`npm test` exercises the course, scheduling, signed-in API against temporary SQLite, optimistic writes, simulated model requests, PDF layout logic, note persistence, scripted conversations, tab capture lifecycle, simulated speech and translation failures, recording recovery and all main view renderers in a lightweight test harness. It does not launch a graphical browser, use a physical microphone, call a paid model or run PostgreSQL. Check those integrations in the target environment before a public launch.
 
 The practice design draws on [retrieval practice with foreign-language vocabulary](https://pubmed.ncbi.nlm.nih.gov/18276894/) and [spaced retrieval](https://pubmed.ncbi.nlm.nih.gov/21574747/). Scheduling intervals are product defaults. The original course, illustrations and sample text are included in this repository. Icon credits are in [LUCIDE-LICENSE.txt](LUCIDE-LICENSE.txt).

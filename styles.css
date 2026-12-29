@@ -454,3 +454,22 @@ dialog pre {background:var(--bg);padding:12px;border-radius:10px}
 
 .song-quiz{margin-top:22px;justify-content:space-between;font-size:14px;flex-wrap:wrap}
 .song-quiz button{font-size:13px;padding:8px 14px;min-height:36px}
+/* Music Lab */
+body,#app,main{background:var(--bg);color:var(--text)}
+.music-layout .source{gap:12px}
+.music-layout .source-art .art{width:93px}
+.source a.link{display:inline-flex;align-items:center;gap:6px}
+.lab-steps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.lab-steps span{font-size:13px;font-weight:600;color:var(--muted);padding:10px 0;border-bottom:2px solid #374446}
+.lab-steps .current{color:var(--gold,#ffd47d);border-color:#ffd47d}
+.lab-steps .done{color:var(--mint);border-color:var(--mint)}
+.editor #model-progress{font-size:14px;color:var(--mint);margin:14px 0;overflow-wrap:anywhere}
+.lab-error{padding:14px 16px;border:1px solid #693e3b;border-radius:13px;margin:0 0 16px;background:#302123}
+.lab-error p{font-size:14px}
+.lab-error small,.lab-error details{display:block;color:#e3c9c4;font-size:12px;overflow-wrap:anywhere;margin-top:8px}
+.lab-error summary{cursor:pointer}
+.lab-error code{white-space:pre-wrap;display:block;margin:6px 0}
+.lab-error .row:not(:empty){margin-top:12px}
+.lab-error .subtle{padding:10px 14px;min-height:39px}
+.editor .hint+.hint{margin-top:8px}
+@media print{body,#app,main{background:white!important;color:#11292c!important}}
