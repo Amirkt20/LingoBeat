@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lingobeat
+      POSTGRES_DB: lingobeat
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a strong URL-safe DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lingobeat"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4173:4173"
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:4173}
+      DATABASE_URL: postgresql://lingobeat:${DB_PASSWORD}@db:5432/lingobeat
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-500}
+volumes:
+  pgdata:

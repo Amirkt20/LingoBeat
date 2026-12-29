@@ -1,0 +1,10 @@
+*
+!package.json
+!*.js
+!*.webp
+!mark.svg
+!index.html
+!styles.css
+!server.mjs
+!storage.mjs
+!LUCIDE-LICENSE.txt
