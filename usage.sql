@@ -1,0 +1,5 @@
+CREATE TABLE ai_usage (
+  slot TEXT PRIMARY KEY,
+  bucket INTEGER NOT NULL,
+  used INTEGER NOT NULL
+);

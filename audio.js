@@ -29,10 +29,10 @@ const AudioLab = (() => {
     if(active) active.stop(true)
     abortSpeech?.()
   }
-  async function record(source, done) {
+  async function record(source, done, speech=false) {
     if(!navigator.mediaDevices||!window.MediaRecorder) throw Error('ضبط صدا به مرورگر سازگار و اتصال امن نیاز داره.')
     if(source==='tab'&&!navigator.mediaDevices.getDisplayMedia) throw Error('برای ضبط صدای یک تب از کروم دسکتاپ استفاده کن.')
-    const stream=await (source==='tab'?navigator.mediaDevices.getDisplayMedia({video:true,audio:true}):navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}))
+    const stream=await (source==='tab'?navigator.mediaDevices.getDisplayMedia({video:true,audio:true}):navigator.mediaDevices.getUserMedia({audio:{echoCancellation:speech,noiseSuppression:speech,autoGainControl:speech}}))
     const release=()=>stream.getTracks().forEach(t=>t.stop())
     if(!stream.getAudioTracks().length){release(); throw Error('برای ضبط، یک تب انتخاب کن و اشتراک صدای تب رو هم روشن کن.')}
     let recorder
@@ -47,7 +47,7 @@ const AudioLab = (() => {
       release()
       active=null
     }
-    const limit=setTimeout(stop,180000)
+    const limit=setTimeout(stop,speech?41000:180000)
     stream.getTracks().forEach(t=>{t.onended=()=>stop()})
     recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
     recorder.onstop=()=>{stop(); if(!ignored) done(new Blob(chunks,{type:recorder.mimeType}))}

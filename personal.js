@@ -95,10 +95,10 @@ async function flush(){
 function switchAccount(data){
   imported=null
   resetLibrary();game=null
-  AudioLab.cancel();clearTrack();chat=newChat();lesson=null;placement=null;review=null
+  endTutor();AudioLab.cancel();clearTrack();lesson=null;placement=null;review=null
   hasAI=!!data.ai;server=true;session=data.user||null
   state=session?{...Learn.fresh(),...data.state}:load()
-  mode='guided'
+  mode='guided';tutorMode='device';chat=newChat()
   showSync(session?'Synced':'Guest')
 }
 function accountDialog(register=false){
@@ -144,7 +144,7 @@ views.settings=()=>heading('Settings','Personalise your learning space.')+
       <p class="muted">Move lessons, review dates and notes between browsers. Your audio, chat and password stay out of the backup.</p>
       <input type="file" id="import-backup" accept="application/json,.json" hidden>
       <div class="row">${btn('backup',icon('Download',17)+'Export','subtle')}${btn('pick-backup',icon('Upload',17)+'Import','subtle')}</div></div>
-      <div class="panel padded stack"><h2>Practice mode</h2>${engineButton()}
+      <div class="panel padded stack"><h2>Speaking practice</h2>${btn('go',icon('AudioLines',18)+'Open AI Tutor','subtle','tutor')}
         <p class="muted">On-device AI needs an initial download. Browser voice dictation can send speech to your browser provider. Music transcription runs locally unless you explicitly select browser speech.</p></div>
     </section>
   </div>`
@@ -185,5 +185,5 @@ async function readBackup(file){
 }
 actions.restore=()=>{
   if(!imported)return
-  resetLibrary();game=null;state=imported;imported=null;save();go('home');toast('Backup restored')
+  resetLibrary();game=null;state=imported;imported=null;chat=newChat();save();go('home');toast('Backup restored')
 }

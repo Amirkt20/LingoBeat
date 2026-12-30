@@ -19,5 +19,5 @@ const html=read('index.html').replace(/<script defer src="([\w.-]+)"><\/script>/
   .replace('<link rel="stylesheet" href="styles.css">',()=>'<style>'+css+'</style>')
   .replace(/<div id="app">.*?<\/div>/,'<div id="app"></div>')
   .replace('</body>',()=>scripts.join('\n')+'\n</body>')
-  .replace('</html>',()=>'</html>\n<!--\n'+read('LUCIDE-LICENSE.txt').replaceAll('--','—')+'\n-->\n')
+  .replace('</html>',()=>'</html>\n<!--\n'+(read('LUCIDE-LICENSE.txt')+'\n'+read('WLLAMA-LICENSE.txt')).replaceAll('--','—')+'\n-->\n')
 writeFileSync(process.argv[2]||'LingoBeat.html',html)

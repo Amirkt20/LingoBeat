@@ -8,8 +8,10 @@
 !server.mjs
 !storage.mjs
 !LUCIDE-LICENSE.txt
+!WLLAMA-LICENSE.txt
 
 !*.png
 !*.mp4
 !*.webmanifest
 !assets.mjs
+!provider.mjs

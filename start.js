@@ -1,4 +1,5 @@
 $('#dialog').addEventListener('close',()=>{
+  if(coachDraft&&!$('#dialog').open){coachDraft=null;VoiceSession.end()}
   if(gaps){
     $('#track')?.pause()
     window.speechSynthesis?.cancel()
@@ -38,14 +39,14 @@ document.addEventListener('input',e=>{
   }
 })
 document.addEventListener('change',e=>{
-  if(e.target.id==='topic'){AudioLab.cancel();chat=newChat(Number(e.target.value));redraw()}
+  if(e.target.id==='topic')changeTopic(Number(e.target.value))
   if(e.target.id==="import-backup")readBackup(e.target.files[0])
   if(e.target.id==='upload'&&e.target.files[0])addFile(e.target.files[0],e.target.files[0].name)
 })
 window.addEventListener('beforeunload',event=>{
   if(pending||syncing){event.preventDefault();event.returnValue=true}
 })
-window.addEventListener('pagehide',()=>{AudioLab.cancel();leaveMusic();stopReading()})
+window.addEventListener('pagehide',()=>{endTutor();AudioLab.cancel();leaveMusic();stopReading()})
 function route(){
   const key=location.hash.slice(1)
   if(key==='placement'&&!placement){placement={index:0,score:0}}
@@ -60,6 +61,21 @@ window.addEventListener('popstate',route)
 async function boot(){
   const remote=location.protocol!=='file:'&&!document.documentElement?.hasAttribute('data-standalone')
   if(remote && 'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+  if(remote&&document.documentElement?.hasAttribute('data-hosted')){
+    // Render first so an offline launch never depends on server status.
+    route()
+    try{
+      const data=await api('tutor')
+      if(data.service==='lingobeat'&&data.ai===true){
+        hostedAI=hasAI=true
+        if(screenId==='tutor'&&!preparing&&tutorMode==='device'&&!$('#dialog')?.open&&!coachReady()){
+          const slot=$('#voice-cta')
+          if(slot)slot.innerHTML=setupBox()
+        }
+      }
+    }catch{ /* Local practice remains available when the server is offline. */ }
+    return
+  }
   if(remote && !document.documentElement?.hasAttribute('data-static')){
     try{const data=await api('session');if(data.service==='lingobeat')switchAccount(data)}
     catch{ /* Static hosting also supports guest practice. */ }

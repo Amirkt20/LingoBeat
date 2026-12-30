@@ -2,7 +2,7 @@
   "name": "lingobeat",
   "description": "English for Persian speakers, through music, conversation and spaced retrieval",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.1",
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",

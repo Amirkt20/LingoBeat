@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 import {scrypt,randomBytes,randomUUID,createHash,timingSafeEqual} from 'node:crypto'
 import {storage} from './storage.mjs'
 import Learn from './learning.js'
-import Intelligence from './intelligence.js'
+import {validTask,completeTask,providerFailure} from './provider.mjs'
 import english from './english.js'
 
 import {files,mime} from './assets.mjs'
@@ -19,23 +19,8 @@ function json(data,status=200,extra={}){return Response.json(data,{status,header
 function error(message,status=400){return json({error:message},status)}
 const record=x=>!!x&&typeof x==='object'&&!Array.isArray(x)
 const str=(x,max)=>typeof x==='string'&&x.length<=max
-function validTask(kind,data){
-  if(kind==='translate')return Array.isArray(data.lines)&&data.lines.length>0&&data.lines.length<=4&&data.lines.every(x=>str(x,350)&&x.trim())
-  return Object.hasOwn(english.levels,data.level)&&english.scenarios.some(s=>s[0]===data.topic)&&str(data.sentence,700)&&data.sentence.trim()&&
-    Array.isArray(data.history)&&data.history.length<=6&&data.history.every(t=>record(t)&&(str(t.tutor,2000)||str(t.learner,700)))
-}
-export async function modelResult(kind,data,key,request=fetch) {
-  const {prompt,schema}=Intelligence.spec(kind)
-  const r=await request('https://api.openai.com/v1/responses',{
-    method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-    body:JSON.stringify({model:process.env.OPENAI_MODEL||'gpt-5.4-mini',store:false,instructions:prompt,input:JSON.stringify(data),
-      max_output_tokens:1600,text:{format:{type:'json_schema',name:kind,schema,strict:true}}}),
-    signal:AbortSignal.timeout(55000)
-  })
-  if(!r.ok)throw Error('Provider failed')
-  const result=await r.json()
-  const output=result.output?.flatMap(x=>x.content||[]).find(x=>x.type==='output_text')
-  return Intelligence.validate(kind,data,JSON.parse(output.text))
+export function modelResult(kind,data,key,request=fetch) {
+  return completeTask(kind,data,key,request,process.env.OPENAI_MODEL)
 }
 export function application(db,{key=process.env.OPENAI_API_KEY,origin=process.env.APP_ORIGIN,provider=modelResult}={}){
   const ai=Boolean(key)
@@ -107,10 +92,10 @@ export function application(db,{key=process.env.OPENAI_API_KEY,origin=process.en
     }
     if(route==='chat'||route==='translate'){
       if(!ai)return error('Server AI is not configured.',503)
-      if(!validTask(route,body)||JSON.stringify(body).length>14500)return error('Invalid task')
+      if(!validTask(route,body))return error('Invalid task')
       if(!await db.limit(user.id,40,60000)||!await db.limit('all-ai',Number(process.env.AI_DAILY_LIMIT||500),86400000))return error('ظرفیت فعلی سرویس تکمیل شده. بعداً امتحان کن.',429)
       try{return json(await provider(route,body,key))}
-      catch{return error('مدل پاسخی نداد. تنظیمات سرور رو بررسی کن یا مدل دستگاه رو انتخاب کن.',502)}
+      catch(err){const {status,...info}=providerFailure(err);return json(info,status)}
     }
     return error('Not found',404)
   }

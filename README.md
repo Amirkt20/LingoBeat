@@ -8,7 +8,7 @@ An English study app for Persian speakers. Read and listen at your level, watch 
 
 برای اجرای نسخهٔ شخصی، پوشهٔ پروژه را کامل دانلود کن و فایل اصلی اچ‌تی‌ام‌ال را در مرورگر باز کن. سطح اولیه متوسط است. از منوی زبان در صفحهٔ اصلی می‌تونی سطح دیگری را انتخاب کنی.
 
-برای شروع مکالمهٔ آزاد، در صفحهٔ مربی روی انتخاب حالت تمرین بزن و مدل روی دستگاه را فعال کن. دانلود اولیه به اینترنت و حدود یک گیگابایت فضا نیاز دارد. حالت تمرینی بدون مدل، فقط چند اشتباه رایج را بررسی می‌کند.
+برای شروع مکالمه، صفحهٔ مربی رو باز کن و دکمهٔ آماده‌سازی رو بزن. بار اول حداکثر حدود ۲۳۷ مگابایت دانلود می‌شه. اسم، ظاهر، لحن، صدا و زمان اصلاح جمله‌ها رو می‌تونی خودت انتخاب کنی. اگه تشخیص گفتار مرورگر فعال نبود، از ضبط محلی استفاده کن.
 
 برای تمرین با موسیقی، صدای تب پخش را با اجازه ضبط کن یا فایل خودت را باز کن. دکمهٔ ترجمهٔ ضبط، اول متن انگلیسی را استخراج و بعد آن را به فارسی ترجمه می‌کند. مترجم فارسی جدا از مربی اجرا می‌شود. در صورت بروز خطا، پیش از بستن صفحه فایل ضبط را ذخیره کن.
 
@@ -33,6 +33,22 @@ npm start
 
 Open [localhost:4173](http://localhost:4173). The app only listens on loopback by default. Choose Settings → Sign in or register. A new account can start with the current browser's guest state. Guest data is per origin. To move it from the standalone file, use Settings → Study backup → Export, then Import on the destination before signing up. Import replaces that profile after confirmation. Keep backups private.
 
+## Talking to your tutor
+
+1. Open **AI Tutor** and choose **Set up AI tutor**. Once downloaded, use **Load AI tutor** on return visits. The browser caches the files when possible. iOS can reclaim browser storage.
+2. Select **Customize** to design a tutor. Change hair, colours, accessories and facial details. Pick an English voice available on this device and preview its pace. The Personality tab accepts a short role description. Choose corrections after each turn, in Review only, or off. Your study backup includes these preferences.
+3. **Start voice chat** plays the last question and listens for a response on compatible browsers. Let the tutor finish before replying. Tap **End voice chat** or leave the page to stop. The microphone inside the text box handles one turn. Browser dictation may send audio to the browser provider.
+4. If browser dictation fails, try **Voice options → Local recording**. Record for up to 40 seconds, finish, edit the transcript and send. You can also import a short voice message. Local transcription needs the Whisper tiny English download. Phone keyboard dictation works in the text box too.
+5. The default local model generates short English replies from the current topic, your tutor description and recent turns. Common grammar corrections use local rules with Persian explanations. It can miss mistakes, misunderstand the speaker or produce an inaccurate answer. This is not a pronunciation score. Select the Persian control to download the separate local translation model if needed.
+
+The local conversation engine uses [LFM2.5-350M Q4_0](https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF) from Liquid AI. Model files are downloaded directly from the publisher’s repository under its [license](https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/blob/main/LICENSE). They are not bundled in the source or study backups. The device downloads a versioned WebAssembly runtime from jsDelivr or unpkg. The browser checks the runtime digest before loading it. The bundled JavaScript adapter is built from [wllama 4.1.0](https://github.com/ngxson/wllama) under the [MIT license](WLLAMA-LICENSE.txt). If you import the weights manually, use the exact linked model file from its publisher.
+
+### Optional OpenAI conversations
+
+On the private hosted app, sign in with the owner account and open **AI Tutor → On-device AI → OpenAI**. On a self-hosted Node server, first sign in to a LingoBeat account. Choose the cloud mode explicitly for each visit. It sends your topic, level, tutor name, style, role, the current sentence and up to six context messages, including the selected story when relevant. The app plays the English reply with your selected device voice. The text includes Persian translation and corrections. Speech recognition still uses your selected dictation method.
+
+The hosted adapter in `hosted.mjs` requires a private gateway that supplies a verified user ID and a D1 binding initialized with `usage.sql`. Use a server secret for the key. It shares the task validation and OpenAI integration in `provider.mjs` with the Node edition. It stores two counters, with a ceiling of 40 requests per minute and 500 per UTC day across chat and translation. API billing depends on token usage. If API credit runs out, the last sentence stays in the composer. Choose **Use on-device AI**, load the local model if needed, and send again. No automatic cloud retries. The downloaded standalone app uses local models.
+
 ## What to try
 
 - Read ten original bilingual short stories, two per level from A1 through C1. Audio mode uses the device’s English speech synthesis. Change speed, repeat a line, practise speaking, hide translations, save expressions and resume at your last line. Each full-score quiz awards 15 XP once. Discuss opens a new tutor conversation about the story.
@@ -49,7 +65,7 @@ Open [localhost:4173](http://localhost:4173). The app only listens on loopback b
 1. Open Music Lab. Use **Tab audio** with the correct browser tab and enable audio sharing, or use **Mic** or **Open audio**. Try 15–30 seconds of clear vocals first.
 2. Stop recording and press Play to check it. Use **Save recording** before leaving the page if you want to keep it. The app does not retain audio between page loads.
 3. **Translate recording** runs English speech recognition and then Persian translation. With **Transcribe only**, you can check and edit the words first. Editing the text and pressing Translate reuses that transcript.
-4. The default **Local Persian** setting works with the tutor in guided mode. The English speech model needs about 90 MB initially and [M2M100](https://huggingface.co/Xenova/m2m100_418M) adds roughly 640 MB. Browser caches may be unavailable for local files. When possible, run the app on localhost for persistent model caching.
+4. The default **Local Persian** setting is independent of the tutor. The English speech model needs about 90 MB initially and [M2M100](https://huggingface.co/Xenova/m2m100_418M) adds roughly 640 MB. Browser caches may be unavailable for local files. When possible, run the app on localhost for persistent model caching.
 
 **Troubleshooting.** A silent, invalid or very short recording is reported before loading the models. If local transcription fails, retry the same audio with the smaller model. In compatible desktop Chrome builds, **Use browser speech** offers a separately confirmed fallback. It can send the selected recording to the browser's speech service and may end early when singing stops. If Persian translation fails, edit the preserved transcript and retry. Opening the optional Google Translate link sends only the displayed text to Google after a separate confirmation. The text may appear in browser history. No song is retrieved by name.
 
@@ -58,12 +74,13 @@ Open [localhost:4173](http://localhost:4173). The app only listens on loopback b
 | Mode | Capability | Requirements |
 | --- | --- | --- |
 | Guided practice | Nine scripted scenarios, limited grammar checks and course/sample translations. Music Lab uses its own translator for new text | Included offline for known phrases. Extra music models download on first use |
-| On-device AI | Free conversation, corrections and translation of new lines | Select Guided practice → On-device AI. WebGPU and enough memory for an initial download of several hundred MB on mobile or roughly 1 GB on desktop |
+| On-device AI | Local generative conversation with common grammar corrections | Up to 237 MB on first use and a modern browser with WebAssembly SIMD |
+| Qwen AI | Alternative conversational model with translation | Select Qwen AI. WebGPU and enough memory for an initial download of several hundred MB on mobile or roughly 1 GB on desktop |
 | Server AI | Structured replies and translations via the OpenAI Responses API | Start the server with an API key, sign in and choose Server AI |
 
-The browser model uses [WebLLM](https://webllm.mlc.ai/) and Qwen2.5 Instruct (0.5B mobile or 1.5B desktop). Client transcription uses [Transformers.js](https://huggingface.co/docs/transformers.js) and [Whisper base English](https://huggingface.co/Xenova/whisper-base.en). On mobile, Whisper tiny English is tried first. External code and model files are requested only on demand. A small model can make mistakes, especially in Persian. The optional server sends only the task text and limited recent conversation to the configured provider, with response storage disabled. No audio files are sent to the LingoBeat server.
+The optional Qwen model uses [WebLLM](https://webllm.mlc.ai/) and Qwen2.5 Instruct (0.5B mobile or 1.5B desktop). Client transcription uses [Transformers.js](https://huggingface.co/docs/transformers.js) and [Whisper base English](https://huggingface.co/Xenova/whisper-base.en). On mobile, Whisper tiny English is tried first. External code and model files are requested only on demand. A small model can make mistakes, especially in Persian. The optional server sends only the task text and limited recent conversation to the configured provider, with response storage disabled. No audio files are sent to the LingoBeat server.
 
-For server AI, copy `.env.example` to `.env` and set `OPENAI_API_KEY` there. Restart the process. The default model is `gpt-5.4-mini`. Configure `OPENAI_MODEL` with a compatible structured-output model if needed. API usage is billed separately. Keep the key on the server. The daily shared request cap is a usage guard, not a monetary budget.
+For a new Node installation, create an ignored `.env` file if needed and configure `OPENAI_API_KEY` there. Preserve any keys already configured. Restart the process. The default model is `gpt-5.4-mini`. Configure `OPENAI_MODEL` with a compatible structured-output model if needed. API usage is billed separately. Keep the key on the server. The daily cap limits requests. Set a separate budget in your provider account.
 
 ## Architecture
 

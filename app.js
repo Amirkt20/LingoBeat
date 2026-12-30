@@ -23,7 +23,7 @@ function load(){
   try{const value=JSON.parse(localStorage.getItem(localKey)||'null'); return Learn.validState(value,course)?value:Learn.fresh()}
   catch{return Learn.fresh()}
 }
-let state=load(), screenId='home', noticeTimer, session=null, server=false, hasAI=false, syncStatus=''
+let state=load(), screenId='home', noticeTimer, session=null, server=false, hostedAI=false, hasAI=false, syncStatus=''
 const actions={}, forms={}, views={}
 const nav=[
   ['home','House','Home'],['lessons','BookOpen','Lessons'],['music','Headphones','Music Lab'],
@@ -39,6 +39,7 @@ function toast(message){
   noticeTimer=setTimeout(()=>el.classList.remove('visible'),4700)
 }
 function showDialog(title,body,wide=false){
+  if(screenId==='tutor')VoiceSession.end()
   const d=$('#dialog')
   d.className=wide?'wide':''
   d.innerHTML=`<div class="dialog-title"><h2 id="modalHeading">${esc(title)}</h2>${round('close','X','Close')}</div>${body}<p class="error" dir="auto" role="alert"></p>`
@@ -66,6 +67,7 @@ function go(name) {
   if(name==='game'&&!game)name='games'
   if((name==='reader'||name==='quiz')&&!reading)name='library'
   if(name==='clip'&&!ownClip)name='films'
+  if(screenId==='tutor'&&name!=='tutor')endTutor()
   closeDialog()
   AudioLab.cancel()
   if(screenId==='music')leaveMusic()
@@ -115,7 +117,7 @@ function redraw(){
   afterRender()
 }
 function afterRender(){
-  if(screenId==='tutor') {const log=$('#chat-log');log.scrollTop=log.scrollHeight}
+  if(screenId==='tutor') {const log=$('#chat-log');log.scrollTop=log.scrollHeight;displayVoice()}
   if(screenId==='music')bindTrack()
   if(screenId==='reader')bindReader()
   if(screenId==='clip')bindClip()

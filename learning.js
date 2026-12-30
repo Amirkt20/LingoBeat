@@ -59,6 +59,13 @@ const Learn = (() => {
     if(!Object.values(s.paid).every(v=>v===true))return false
     if(!Object.values(s.progress).every(p=>Number.isInteger(p?.step)&&p.step>=0&&p.step<6&&typeof p.done==='boolean'))return false
     if(!Object.values(s.cards).every(c=>Number.isSafeInteger(c?.due)&&Number.isSafeInteger(c.interval)&&Number.isSafeInteger(c.reps)))return false
+    if(s.coach!==undefined){
+      const c=s.coach
+      if(!record(c)||!str(c.name,28)||!c.name.trim()||!str(c.persona,135)||!str(c.voice,190))return false
+      if(!['warm','patient','direct','playful'].includes(c.style)||!['now','end','off'].includes(c.feedback)||![.72,.92,1,1.12].includes(c.rate))return false
+      const sizes={skin:6,hair:6,iris:5,shirt:6,setting:5,cut:6,frames:3,beard:3,extra:4}
+      if(!Object.entries(sizes).every(([k,n])=>Number.isInteger(c[k])&&c[k]>=0&&c[k]<n))return false
+    }
     if(s.reading!==undefined){
       if(!record(s.reading)||!str(s.reading.last,36)||!record(s.reading.positions))return false
       if(!Object.entries(s.reading.positions).every(([k,i])=>/^[a-z0-9-]{1,36}$/.test(k)&&Number.isInteger(i)&&i>=0&&i<500))return false

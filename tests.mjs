@@ -130,7 +130,7 @@ export async function harness({stubModels=false}={}){
     return nodes[selector]??={innerHTML:'',style:{},open:false,showModal(){this.open=true},close(){this.open=false},setAttribute(){},addEventListener(){},classList:{add(){},remove(){}},focus(){},scrollTo(){}}
   }
   const context=createContext({
-    console,crypto,location:{hash:'',protocol:'file:'},history:{pushState(a,b,x){context.location.hash=x}},
+    console,crypto,AbortController,AbortSignal,Blob,Response,ReadableStream,location:{hash:'',protocol:'file:'},history:{pushState(a,b,x){context.location.hash=x}},
     document:{querySelector:node,querySelectorAll:()=>[],addEventListener(){}},
     window:{addEventListener(){},scrollTo(){}},URL,localStorage:{getItem:k=>store[k],setItem:(k,v)=>{store[k]=v}},
     clearTimeout(){},setTimeout(){},FormData
@@ -170,7 +170,7 @@ test('complete lesson, repeat, save and review notes and translate local sample'
   run("go('music')")
   await run("actions.sample()")
   assert.equal(run('music.pairs.length'),4)
-  run("go('tutor')")
+  run("tutorMode='guided';go('tutor')")
   await run("sendMessage('I am agree')")
   assert.equal(run('chat.turns.at(-1).correction'),'I agree')
   await run("sendMessage('save this')")
@@ -368,7 +368,7 @@ test('resume a book, ace its quiz twice and discuss it with the tutor',async()=>
     run("quizStart();for(let j=0;j<3;j++){let q=reading.quiz.questions[j];actions['quiz-answer'](String(q.options.indexOf(q.a)));actions['quiz-next']()}")
     assert.equal(run("xp()"),15)
   }
-  assert.equal(run("actions['story-talk']();chat.scenario"),5)
+  assert.equal(run("tutorMode='guided';actions['story-talk']();chat.scenario"),5)
   assert.match(run('chat.turns[0].reply'),/Night Window/)
   await run("sendMessage('I am agree')")
   assert.equal(run("chat.turns.at(-1).correction"),'I agree')
@@ -408,4 +408,160 @@ test('iPhone manifest and media byte requests use the production asset list',asy
   assert.match(r.headers.get('Content-Range'),/^bytes 0-1\/\d+$/)
   assert.equal((await r.arrayBuffer()).byteLength,2)
   assert.equal((await range('900000000-')).status,416)
+})
+
+test('character settings survive a study backup, with only allowlisted appearance values',async()=>{
+  const {run,nodes}=await harness()
+  run("go('tutor');actions['create-coach']();actions['coach-pick']('cut-2');coachDraft.style='patient';coachDraft.voice='english-voice';coachDraft.feedback='end';forms['coach-form']({get:()=> 'Ari'})")
+  assert.equal(run("load().coach.name"),'Ari')
+  assert.equal(run("load().coach.cut"),2)
+  assert.equal(run("load().coach.style"),'patient')
+  assert.ok(run("Learn.validState(load(),course)"))
+  assert.ok(!run("Learn.validState({...state,coach:{...state.coach,skin:99}},course)"))
+  assert.doesNotMatch(nodes['#view'].innerHTML,/undefined|NaN/)
+  run("state.coach.name='<img onerror=alert(1)>';changeTopic(0)")
+  assert.doesNotMatch(nodes['#view'].innerHTML,/<img onerror=/)
+})
+test('voice turns wait for speech playback, save the chosen voice and release the microphone',async()=>{
+  const {run}=await harness()
+  run(String.raw`
+    let spk,rx,loop,aborted=false
+    window.SpeechSynthesisUtterance=class{constructor(t){this.text=t}}
+    window.speechSynthesis={cancel(){},speak(m){spk=m},getVoices(){return [{lang:'en-US',voiceURI:'test-voice'}]}}
+    window.SpeechRecognition=class{start(){rx=this;this.onstart()}abort(){aborted=true}}
+    globalThis.setTimeout=(fn,n)=>{if(n===360)loop=fn}
+    tutorMode='guided'
+    state.coach={...Coach.base,rate:1.12,voice:'test-voice'}
+    go('tutor');actions['voice-start']()
+  `)
+  assert.equal(run("spk.voice.voiceURI"),'test-voice')
+  assert.equal(run("spk.rate"),1.12)
+  assert.equal(run('rx'),undefined)
+  run("spk.onend();loop()")
+  assert.equal(run("VoiceSession.status().phase"),'listening')
+  run("rx.onresult({results:[[{transcript:'Yesterday I go to work'}]]});rx.onend()")
+  assert.equal(run("chat.turns.at(-1).correction"),'Yesterday I went to work')
+  assert.equal(run("VoiceSession.status().phase"),'speaking')
+  run("spk.onend();loop();go('home')")
+  assert.equal(run('aborted'),true)
+  assert.equal(run("VoiceSession.status().inCall"),false)
+})
+test('permission denial offers recording, and a late transcript cannot replace a new topic',async()=>{
+  const {run}=await harness()
+  run("let micTest,resolveClip;window.SpeechRecognition=class{start(){micTest=this;this.onstart()}abort(){}};go('tutor');VoiceSession.listen();micTest.onerror({error:'not-allowed'})")
+  assert.equal(run("VoiceSession.status().manual"),true)
+  assert.match(run("VoiceSession.status().problem"),/میکروفون/)
+  const pending=run("AudioLab.transcribe=()=>new Promise(r=>resolveClip=r);VoiceSession.transcribe(new Blob(['test']))")
+  run("changeTopic(2);resolveClip([{text:'late transcript'}])")
+  await pending
+  assert.equal(run('chat.draft'),'')
+})
+test('the device model sees the personalized role and history, cancelled replies cannot restart speech',async()=>{
+  const {run}=await harness()
+  const pending=run("let resolveAI,sent;state.coach={...Coach.base,name:'Sara',persona:'A biology professor'};SpeakingModel.ready=()=>true;SpeakingModel.answer=input=>new Promise(r=>{sent=SpeakingModel.messages(input);resolveAI=r});go('tutor');sendMessage('Tell me about rain.')")
+  assert.match(run('sent[0].content'),/Sara.*biology professor/)
+  assert.equal(run('sent.at(-1).content'),'Tell me about rain.')
+  run("actions['voice-end']();resolveAI('Here is a delayed answer.')")
+  await pending
+  assert.equal(run('chat.turns.length'),1)
+  assert.equal(run('chat.busy'),false)
+  assert.equal(run('chat.draft'),'Tell me about rain.')
+})
+test('end-of-session feedback, opt-out and local recording review',async()=>{
+  const {run,nodes}=await harness()
+  run("go('tutor');tutorMode='guided';state.autoplay=false;state.coach={...Coach.base,feedback:'end'}")
+  await run("AudioLab.transcribe=async()=>[{text:'I am student'}];VoiceSession.transcribe(new Blob(['test']))")
+  assert.equal(run('chat.draft'),'I am student')
+  assert.equal(run('chat.turns.length'),1)
+  await run("sendMessage(chat.draft)")
+  assert.doesNotMatch(nodes['#view'].innerHTML,/Try saying/)
+  run("actions['session-review']()")
+  assert.match(nodes['#dialog'].innerHTML,/I am a student/)
+  assert.match(nodes['#dialog'].innerHTML,/>3<\/strong> words spoken/)
+  run("closeDialog();state.coach.feedback='off'")
+  await run("sendMessage('We was there')")
+  assert.equal(run('chat.turns.at(-1).correction'),'')
+})
+
+import {DatabaseSync} from 'node:sqlite'
+import {tutorEndpoint} from './hosted.mjs'
+import {validTask,providerFailure} from './provider.mjs'
+const conversationInput={sentence:'Yesterday I go to work.',profile:{name:'Maya',style:'warm',persona:'Ask about travel'},level:'B1',topic:'Everyday life',history:[{tutor:'How are you?'}]}
+const answer={reply:'How did you get there?',fa:'چطور رفتی؟',correction:'Yesterday I went to work.',reason:'از زمان گذشته استفاده کن.'}
+
+test('hosted tutor checks identity, origin, allowed task fields and shared counters',async t=>{
+  const db=new DatabaseSync(':memory:')
+  t.after(()=>db.close())
+  db.exec(await readFile(new URL('usage.sql',import.meta.url),'utf8'))
+  const DB={prepare(sql){return {bind(...values){return {first(){return db.prepare(sql).get({'?1':values[0],'?2':values[1],'?3':values[2]})}}}}}}
+  const env={DB,OPENAI_API_KEY:'unit-test'}
+  let calls=0
+  const provider=async(kind,data,key)=>{calls++;assert.equal(key,'unit-test');return kind==='chat'?answer:{lines:['سلام']}}
+  const origin='https://unit.example'
+  const call=(kind,body,more={})=>tutorEndpoint(new Request(origin+'/api/'+kind,{method:body?'POST':'GET',headers:{origin,'content-type':'application/json','oai-authenticated-user-id':'private',...more},body:body?JSON.stringify(body):undefined}),env,provider)
+  assert.equal((await call('chat',conversationInput,{'oai-authenticated-user-id':''})).status,401)
+  assert.equal((await call('chat',conversationInput,{origin:'https://other.example'})).status,403)
+  assert.equal((await call('chat',conversationInput,{'content-type':'text/plain'})).status,403)
+  assert.equal((await call('chat',{...conversationInput,model:'other'})).status,400)
+  assert.equal((await call('chat',{...conversationInput,sentence:'x'.repeat(50000)})).status,400)
+  assert.equal((await call('state')).status,404)
+  assert.deepEqual(await (await call('tutor')).json(),{service:'lingobeat',ai:true})
+  assert.equal(calls,0)
+  assert.deepEqual(await (await call('chat',conversationInput)).json(),answer)
+  assert.deepEqual(await (await call('translate',{lines:['Hello']})).json(),{lines:['سلام']})
+  db.exec("UPDATE ai_usage SET used=500 WHERE slot='day'")
+  assert.equal((await call('chat',conversationInput)).status,429)
+  assert.equal(calls,2)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM ai_usage').get().n,2)
+  assert.ok(!validTask('chat',{...conversationInput,history:[{learner:'hello',key:'no'}]}))
+  assert.ok(!validTask('chat',{...conversationInput,profile:{...conversationInput.profile,voice:'private'}}))
+  assert.ok(!validTask('translate',{lines:['hi'],audio:'base64'}))
+})
+test('real Responses contract accepts structured feedback and filters upstream errors',async()=>{
+  const result=await modelResult('chat',conversationInput,'unit-test',async(url,options)=>{
+    const task=JSON.parse(options.body)
+    assert.equal(task.store,false)
+    assert.equal(task.text.format.strict,true)
+    assert.equal(JSON.parse(task.input).profile.persona,'Ask about travel')
+    assert.ok(!task.input.includes('unit-test'))
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(answer)}]}]})
+  })
+  assert.deepEqual(result,answer)
+  for(const [code,expected] of [['credit_balance_exhausted','balance'],['rate_limit_exceeded','rate']]){
+    await assert.rejects(modelResult('chat',conversationInput,'test',async()=>Response.json({error:{code,message:'internal details'}},{status:429})),err=>{
+      const problem=providerFailure(err)
+      assert.equal(problem.code,expected)
+      assert.doesNotMatch(problem.error,/internal details/)
+      return true
+    })
+  }
+})
+test('cloud failure keeps the learner’s sentence for local conversation without a second upload',async()=>{
+  const {run,nodes}=await harness()
+  await run(`let submitted=[],online=true
+    globalThis.navigator={}
+    location.protocol='https:'
+    document.documentElement={hasAttribute:n=>n==='data-hosted'}
+    globalThis.fetch=async (url,options)=>{
+      if(url==='/api/tutor')return Response.json({service:'lingobeat',ai:true})
+      submitted.push(JSON.parse(options.body))
+      return online?Response.json(${JSON.stringify(answer)}):Response.json({code:'balance',error:'اعتبار تموم شد'},{status:429})
+    }
+    go('tutor');state.autoplay=false;boot()`)
+  assert.equal(run("hasAI&&hostedAI&&!session"),true)
+  assert.equal(run("tutorMode"),'device')
+  assert.equal(run("submitted.length"),0)
+  await run("actions['pick-tutor']('server')")
+  await run("sendMessage('Yesterday I go to work.',true)")
+  assert.equal(run('chat.turns.at(-1).correction'),answer.correction)
+  assert.equal(run('submitted[0].profile.name'),'Maya')
+  assert.equal(run('submitted[0].profile.skin'),undefined)
+  await run("online=false;sendMessage('I took the bus.',true)")
+  assert.equal(run('chat.draft'),'I took the bus.')
+  assert.match(nodes['#view'].innerHTML,/Use on-device AI/)
+  await run("actions['pick-tutor']('device')")
+  await run("SpeakingModel.ready=()=>true;SpeakingModel.answer=async()=> 'Was the bus crowded?';sendMessage(chat.draft)")
+  assert.equal(run('submitted.length'),2)
+  assert.equal(run('chat.turns.at(-2).spoken'),true)
+  assert.equal(run('chat.turns.at(-1).reply'),'Was the bus crowded?')
 })

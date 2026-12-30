@@ -1,19 +1,9 @@
 let mode='guided', modelLoading=false, modelReport=''
 const engineLabel=()=>({guided:'Guided practice',local:'On-device AI',server:'Server AI'})[mode]
-function engineButton(){return btn('engine',icon('Sparkles',17)+engineLabel()+icon('ChevronDown',15),'subtle engine')}
 function report(value){
   modelReport=value
   if($('#model-progress'))$('#model-progress').textContent=value
   if($('#dialog-progress'))$('#dialog-progress').textContent=value
-}
-function engineDialog(){
-  showDialog('Choose a tutor',`<p class="muted">Pick how your conversations and translations are processed.</p>
-    <div class="choices">
-      ${btn('set-engine',icon('MessagesSquare')+'<span><strong>Guided practice</strong><small>Offline prompts, common mistake checks and course translations. No generative AI.</small></span>','choice '+(mode==='guided'?'selected':''),'guided')}
-      ${btn('set-engine',icon('Laptop')+`<span><strong>On-device AI</strong><small>English conversation and Persian translation. ${isPhone()?'Compact model on mobile. Several hundred MB on first use.':'First use downloads about 1 GB from model hosts.'} Requires WebGPU and a compatible browser.</small></span>`,'choice '+(mode==='local'?'selected':''),'local',modelLoading?'disabled':'')}
-      ${hasAI?btn('set-engine',icon('Cloud')+'<span><strong>Server AI</strong><small>Send the text of this task and recent turns to the configured OpenAI service. Sign in first.</small></span>','choice '+(mode==='server'?'selected':''),'server'):''}
-    </div><p id="dialog-progress" class="hint" role="status">${modelLoading?esc(modelReport):''}</p>
-    ${fa('در حالت تمرینی فقط چند خطای رایج بررسی می‌شه. برای گفت‌وگوی آزاد یا ترجمهٔ متن جدید، مدل هوش مصنوعی رو فعال کن.','hint')}`)
 }
 function friendlyError(err){
   if(err.name==='NotAllowedError')return 'دسترسی داده نشد. مجوز میکروفون یا اشتراک صدای تب رو بررسی کن.'
@@ -22,9 +12,8 @@ function friendlyError(err){
   if(/[\u0600-\u06ff]/.test(err.message))return err.message
   return 'ارتباط با مدل برقرار نشد. اینترنت، مرورگر و فضای دستگاه رو بررسی کن یا حالت تمرینی رو انتخاب کن.'
 }
-actions.engine=engineDialog
 actions['set-engine']=async v=>{
-  if(v==='server'&&!session)return accountDialog()
+  if(v==='server'&&(!hasAI||(!session&&!hostedAI)))return accountDialog()
   if(modelLoading||chat.busy||music.busy)return fail(new Error('Please wait for the current task to finish.'))
   if(v==='local'){
     modelLoading=true
@@ -38,79 +27,6 @@ actions['set-engine']=async v=>{
   if(screenId==='music'){preserveAudio();music.cache.clear();music.error=''}
   render();toast(engineLabel())
 }
-function newChat(scenario=0){
-  const [,reply,fa]=course.scenarios[scenario]
-  return {scenario,turns:[{reply,fa}],draft:'',busy:false,error:''}
-}
-let chat=newChat()
-function chatBubble(t,i){
-  if(t.user)return `<div class="bubble user" dir="auto">${esc(t.user)}</div>`
-  return `<div class="tutor-line"><span class="bot-icon">${icon('AudioLines',22)}</span><div class="bubble bot">
-    ${t.correction?`<div class="correction"><span>${icon('PencilLine',16)} Suggested correction</span>
-      <strong>${esc(t.correction)}</strong>${fa(t.reason)}
-      ${btn('save-correction',icon('Bookmark',15)+'Save correction','link',i)}${round('say','Volume2','Play correction',t.correction)}</div>`:''}
-    <p>${esc(t.reply)}</p>${fa(t.fa)}
-    <div class="row">${round('say','Volume2','Listen',t.reply)}${round('save-chat','Bookmark','Save to notebook',i)}</div>
-  </div></div>`
-}
-views.tutor=()=>heading('AI Tutor','Speak or type in English. Get feedback in Persian.',engineButton())+
-  `<section class="panel chat">
-    <div class="chat-head"><label>Topic <select id="topic" ${chat.busy?'disabled':''}>${course.scenarios.map(([topic],i)=>`<option value="${i}" ${chat.scenario===i?'selected':''}>${esc(topic)}</option>`).join('')}</select></label>
-    <div class="row">${round('autoplay',state.autoplay?'Volume2':'VolumeX',state.autoplay?'Mute spoken replies':'Speak replies automatically')+round('reset-chat','RotateCcw','Start over')}</div></div>
-    <div id="chat-log" role="log">${chat.turns.map(chatBubble).join('')}
-      ${chat.busy?`<p class="hint" id="model-progress">${esc(modelReport||'Thinking…')}</p>`:''}
-      ${chat.error?fa(chat.error,'error'):''}
-    </div>
-    ${mode==='guided'?`<div class="guided">${fa('تمرین با سؤال‌های آماده و اصلاح خطاهای رایج')}${btn('engine','Enable AI','link')}</div>`:''}
-    <form novalidate id="message" class="composer">
-      ${round('talk','Mic','Speak and send a message','','speak')}
-      <input placeholder="Type a message…" aria-label="Message" name="text" autocomplete="off" maxlength="700" value="${esc(chat.draft)}" ${chat.busy?'disabled':''} required>
-      <button class="send" aria-label="Send" ${chat.busy?'disabled':''}>${icon('SendHorizontal',20)}</button>
-    </form>
-  </section>
-  <div class="hint">Tap the mic to dictate and send. Browser dictation may process audio online. Save a reply with the bookmark or type “save this”.</div>`
-async function sendMessage(value){
-  const text=value.trim(), current=chat
-  if(!text||chat.busy)return
-  if(/^(?:save (?:this|that)(?: to (?:my )?notes)?|یادداشت کن|ذخیره کن)[.!]?$/i.test(text)){
-    const last=chat.turns.findLast(t=>!t.user)
-    chat.draft='';redraw()
-    editNote(last.correction?{en:last.correction,memo:last.reason}:{en:last.reply,fa:last.fa},'AI Tutor');return
-  }
-  const memory=chat.turns.slice(chat.story?-5:-6).map(t=>t.user?{learner:t.user}:{tutor:t.reply})
-  if(chat.story)memory.unshift({tutor:'Story for our discussion. '+chat.story.lines.map(x=>x.en).join(' ')})
-  const turn=(chat.turns.length-1)/2
-  chat.turns.push({user:text});chat.draft='';chat.busy=true;chat.error='';report('');redraw()
-  try{
-    const reply=mode==='guided'?Intelligence.guided(text,chat.scenario,turn):
-      await Intelligence.ask(mode,'chat',{history:memory,level:state.level,topic:course.scenarios[chat.scenario][0],sentence:text},report)
-    if(current!==chat)return
-    chat.turns.push(reply)
-    Learn.award(state,'chat-'+Learn.day()+'-'+Math.min(15,turn),3);save()
-    if(state.autoplay&&screenId==='tutor'&&window.speechSynthesis)AudioLab.speak(reply.reply,course.voice,state.speed)
-  }catch(err){
-    if(current!==chat)return
-    chat.turns.pop();chat.draft=text;chat.error=friendlyError(err)
-  }finally{
-    current.busy=false
-    if(screenId==='tutor'&&current===chat){render();$('#message input')?.focus({preventScroll:true})}
-  }
-}
-forms.message=d=>sendMessage(d.get('text'))
-Object.assign(actions,{
-  'story-talk':()=>{
-    const b=reading.book
-    chat=newChat(5)
-    chat.story=b
-    chat.turns[0]={reply:'How would you describe “'+b.title+'” to a friend?',fa:'این داستان رو چطور برای یک دوست تعریف می‌کنی؟'}
-    go('tutor')
-  },
-  'reset-chat':()=>{AudioLab.cancel();chat=newChat(chat.scenario);redraw()},
-  autoplay:()=>{state.autoplay=!state.autoplay;save();if(!state.autoplay)AudioLab.cancel();redraw()},
-  talk:(_,el)=>{if(!chat.busy)dictate(el,sendMessage)},
-  'save-chat':i=>{const t=chat.turns[i];editNote({en:t.reply,fa:t.fa},'AI Tutor')},
-  'save-correction':i=>{const t=chat.turns[i];editNote({en:t.correction,memo:t.reason},'AI Tutor')}
-})
 function emptyMusic(){return {phase:'',cache:new Map(),captured:false,file:null,url:'',name:'',segments:[],lyrics:'',pairs:[],busy:false,recording:null,loop:-1,time:0,error:''}}
 let music=emptyMusic()
 const stamp=s=>Math.floor((s||0)/60)+':'+pad(Math.floor((s||0)%60))
@@ -157,7 +73,7 @@ function musicProblem(){
     <small>${music.phase==='speech'?'Speech recognition':'Persian translation'} · ${esc(code)}</small>
     ${music.detail?`<details><summary>Technical details</summary><code>${esc(music.detail)}</code></details>`:''}
     <div class="row">${alternate?btn('light','Try smaller model','subtle')+(AudioLab.supportsTrack()?btn('browser-prompt','Use browser speech','subtle'):''):''}
-      ${music.phase==='translation'?btn('translate','Retry translation','subtle')+btn('external-prompt','Open in Google Translate','link'):''}</div></div>`
+      ${music.phase==='translation'?btn('translate','Retry translation','subtle')+(mode==='server'?btn('set-engine','Use Local Persian','subtle','guided'):'')+btn('external-prompt','Open in Google Translate','link'):''}</div></div>`
 }
 function musicControls(){
   const disabled=music.busy||music.recording?'disabled':''
@@ -284,7 +200,7 @@ Object.assign(actions,{
   'music-mode':()=>showDialog('Persian translation',`<div class="choices">
     ${btn('set-engine',icon('Languages')+'<span><strong>Local Persian</strong><small>Specialised English to Persian translation on your device. First download about 640 MB. No GPU or API key needed.</small></span>','choice '+(mode==='guided'?'selected':''),'guided')}
     ${btn('set-engine',icon('Laptop')+'<span><strong>On-device AI</strong><small>Use the tutor model instead. Requires WebGPU and a large first download.</small></span>','choice '+(mode==='local'?'selected':''),'local')}
-    ${hasAI?btn('set-engine',icon('Cloud')+'<span><strong>Server AI</strong><small>Send the transcript to the configured OpenAI service. Requires sign-in.</small></span>','choice '+(mode==='server'?'selected':''),'server'):''}</div>
+    ${hasAI?btn('set-engine',icon('Cloud')+'<span><strong>Server AI</strong><small>Translate supplied text with OpenAI. Usage may be billed.</small></span>','choice '+(mode==='server'?'selected':''),'server'):''}</div>
     ${fa('انتخاب این گزینه‌ها حالت مربی رو هم تغییر می‌ده. مترجم فارسی محلی از حالت تمرینی مربی جداست.','hint')}`),
   'browser-prompt':()=>showDialog('Use browser speech?',`
     ${fa('این روش همین ضبط رو با سرعت عادی به سرویس گفتار مرورگر می‌ده. ممکنه صدا برای پردازش به سرورهای ارائه‌دهندهٔ مرورگر ارسال بشه. فقط در صورت موافقت ادامه بده.')}

@@ -7,7 +7,7 @@ mkdirSync(out,{recursive:true})
 const hash=createHash('sha256')
 for(const name of files.filter(x=>x!=='sw.js')){
   let data=readFileSync(new URL(name,import.meta.url))
-  if(name==='index.html')data=Buffer.from(data.toString().replace('<html lang="en">','<html lang="en" data-static>'))
+  if(name==='index.html')data=Buffer.from(data.toString().replace('<html lang="en">',process.argv.includes('--hosted')?'<html lang="en" data-static data-hosted>':'<html lang="en" data-static>'))
   hash.update(data)
   writeFileSync(join(out,name),data)
 }
