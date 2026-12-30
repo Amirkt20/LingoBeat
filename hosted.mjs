@@ -26,7 +26,7 @@ async function boundedJSON(request){
 export async function tutorEndpoint(request,env,provider=completeTask){
   const url=new URL(request.url),kind=url.pathname.slice(5)
   if(!['tutor','chat','translate'].includes(kind))return problem('Not found',404)
-  if(!request.headers.get('oai-authenticated-user-id'))return problem('برای استفاده از مدل آنلاین وارد حساب خصوصی شو.',401)
+  if(!request.headers.get('oai-authenticated-user-id'))return json({code:'signin',error:'برای استفاده از مدل آنلاین وارد حساب خصوصی شو.'},401)
   const ready=!!(env.OPENAI_API_KEY&&env.DB)
   if(kind==='tutor'&&request.method==='GET')return json({service:'lingobeat',ai:ready})
   if(kind==='tutor'||request.method!=='POST')return problem('Method not allowed',405)

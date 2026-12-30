@@ -133,6 +133,7 @@ async function musicTask(phase,work){
     await work(current,update)
     return current===music
   }catch(e){
+    if(phase==='translation'&&mode==='server'&&isHosted()&&['unavailable','signin'].includes(e.code))hostedAI=hasAI=false
     current.errorCode=e.code&&typeof e.code==='string'?e.code:e.name||'Error'
     const detail=e.cause?.message||e.message||''
     current.detail=/[\u0600-\u06ff]/.test(detail)?'':detail.slice(0,320)
@@ -197,11 +198,11 @@ async function fromAudio(method,withTranslation){
   if(ok&&withTranslation&&original===music&&screenId==='music')return translate()
 }
 Object.assign(actions,{
-  'music-mode':()=>showDialog('Persian translation',`<div class="choices">
+  'music-mode':()=>showDialog('Persian translation',`<div class="choices" data-cloud-choice>
     ${btn('set-engine',icon('Languages')+'<span><strong>Local Persian</strong><small>Specialised English to Persian translation on your device. First download about 640 MB. No GPU or API key needed.</small></span>','choice '+(mode==='guided'?'selected':''),'guided')}
     ${btn('set-engine',icon('Laptop')+'<span><strong>On-device AI</strong><small>Use the tutor model instead. Requires WebGPU and a large first download.</small></span>','choice '+(mode==='local'?'selected':''),'local')}
-    ${hasAI?btn('set-engine',icon('Cloud')+'<span><strong>Server AI</strong><small>Translate supplied text with OpenAI. Usage may be billed.</small></span>','choice '+(mode==='server'?'selected':''),'server'):''}</div>
-    ${fa('انتخاب این گزینه‌ها حالت مربی رو هم تغییر می‌ده. مترجم فارسی محلی از حالت تمرینی مربی جداست.','hint')}`),
+    ${hasAI?btn('set-engine',icon('Cloud')+'<span><strong>Server AI</strong><small>Translate supplied text with OpenAI. Usage may be billed.</small></span>','choice '+(mode==='server'?'selected':''),'server'):cloudAccess()}</div>
+    ${fa('مترجم موسیقی و مدل مکالمه رو جداگانه انتخاب می‌کنی.','hint')}`),
   'browser-prompt':()=>showDialog('Use browser speech?',`
     ${fa('این روش همین ضبط رو با سرعت عادی به سرویس گفتار مرورگر می‌ده. ممکنه صدا برای پردازش به سرورهای ارائه‌دهندهٔ مرورگر ارسال بشه. فقط در صورت موافقت ادامه بده.')}
     <p class="hint">This can end early during instrumental breaks. Check the transcript before translating.</p>

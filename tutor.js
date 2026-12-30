@@ -26,9 +26,9 @@ function tutorModeButton(){
 function tutorModes(){
   VoiceSession.end()
   const item=(key,ico,message)=>btn('pick-tutor',icon(ico)+`<span><strong>${tutorLabels[key]}</strong><small>${message}</small></span>`,'choice '+(tutorMode===key?'selected':''),key)
-  showDialog('Conversation engine',`<div class="choices">
+  showDialog('Conversation engine',`<div class="choices" data-cloud-choice>
     ${item('device','AudioLines','Free conversation with LFM2.5. Runs here, with up to 237 MB on first use. No API key.')}
-    ${hasAI?item('server','Cloud','Send your tutor profile, selected topic, text and recent turns to the configured OpenAI service. Server usage may be billed.'):''}
+    ${hasAI?item('server','Cloud','Send your tutor profile, selected topic, text and recent turns to the configured OpenAI service. Server usage may be billed.'):cloudAccess()}
     ${item('local','Laptop','Optional WebGPU model with a Persian translation of each response. Several hundred MB to 1 GB.')}
     ${item('guided','MessagesSquare','Preset questions and common grammar rules. No generative AI or download.')}
   </div><p class="hint" id="dialog-progress" role="status"></p>
@@ -77,7 +77,7 @@ function setupBox(){
     ${preparing?`<div class="setup-line"><span class="meter"></span><strong id="setup-label" role="status">${esc(startup)}</strong>${btn('cancel-tutor','Cancel','link')}</div>`:
     `${btn('setup-tutor',icon(preparedHere?'Play':'Download',18)+(preparedHere?'Load AI tutor':'Set up AI tutor'),'primary full')}
     ${fa(preparedHere?'مدل روی دستگاهت ذخیره شده.':'بار اول تا ۲۳۷ مگابایت دانلود می‌شه. کلید یا اشتراک جدا لازم نیست.','muted')}
-    ${hasAI?btn('tutor-modes',icon('Cloud',16)+'Use OpenAI instead','link'):''}
+    ${hasAI?btn('tutor-modes',icon('Cloud',16)+'Use OpenAI instead','link'):isHosted()&&!checkingCloud?btn('tutor-modes',icon('Cloud',16)+'Check OpenAI access','link'):''}
     ${setupError?fa(setupError,'error')+`<div class="row"><a href="${SpeakingModel.modelURL}" target="_blank" rel="noopener noreferrer">Download model</a>${btn('import-model','Open model file','link')}<input type="file" id="model-input" accept=".gguf" hidden></div>`:''}`}
   </div>`
 }
@@ -161,7 +161,7 @@ views.tutor=()=>{
     ${btn('session-review',icon('ListChecks',18)+'Review'+(reviewCount?' · '+reviewCount:''),'link','',locked)}</div></div>
     <div id="chat-log" role="log">${chat.turns.map(chatBubble).join('')}
       ${chat.busy?`<p class="hint" id="model-progress">${esc(modelReport||'Thinking…')}</p>`:''}
-      ${chat.error?`<div role="alert">${fa(chat.error,'error')}${chat.cloudProblem?`<div class="row">${btn('pick-tutor','Use on-device AI','subtle','device')}${btn('pick-tutor','Guided practice','link','guided')}</div>`:''}</div>`:''}
+      ${chat.error?`<div role="alert">${fa(chat.error,'error')}${chat.cloudProblem?`<div class="row">${btn('pick-tutor','Use on-device AI','subtle','device')}${btn('pick-tutor','Guided practice','link','guided')}${isHosted()&&!hostedAI?btn('tutor-modes','Check OpenAI access','link'):''}</div>`:''}</div>`:''}
     </div>
     ${tutorMode==='guided'?fa('تمرین با سؤال‌های آماده، بدون تولید جواب با هوش مصنوعی.','hint'):''}
     <div id="live-words" aria-live="polite" hidden></div>
@@ -223,6 +223,7 @@ async function sendMessage(value,spoken=false){
     reply=null
     if(chat.turns.at(-1)?.user)chat.turns.pop()
     chat.draft=text;chat.recordedDraft=spoken;chat.error=friendlyError(err);chat.cloudProblem=tutorMode==='server'
+    if(chat.cloudProblem&&isHosted()&&['unavailable','signin'].includes(err.code))hostedAI=hasAI=false
     VoiceSession.end()
   }finally{
     clearTimeout(limit)

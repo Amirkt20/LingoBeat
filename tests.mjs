@@ -565,3 +565,27 @@ test('cloud failure keeps the learner’s sentence for local conversation withou
   assert.equal(run('chat.turns.at(-2).spoken'),true)
   assert.equal(run('chat.turns.at(-1).reply'),'Was the bus crowded?')
 })
+
+test('a cached private app can recover from an expired login without uploading the conversation',async()=>{
+  const {run,nodes}=await harness()
+  assert.equal(run("cloudAccess()"),'')
+  await run(`globalThis.navigator={onLine:true}
+    location.protocol='https:'
+    document.documentElement={hasAttribute:n=>n==='data-hosted'}
+    globalThis.fetch=async()=>new Response('Sign in',{headers:{'content-type':'text/html'}})
+    go('tutor');boot()`)
+  run("chat.draft='Keep this';tutorModes()")
+  assert.match(nodes['#dialog'].innerHTML,/Sign in with ChatGPT/)
+  assert.match(nodes['#dialog'].innerHTML,/return_to=%2F%23tutor/)
+  assert.match(nodes['#dialog'].innerHTML,/Retry connection/)
+  await run(`let checks=0;$('#dialog').querySelector=()=>true
+    globalThis.fetch=async url=>{if(url==='/api/tutor')checks++;return Response.json({service:'lingobeat',ai:true})}
+    actions['check-cloud']()`)
+  assert.equal(run('checks'),1)
+  assert.equal(run("chat.draft"),'Keep this')
+  assert.match(nodes['#dialog'].innerHTML,/data-id="server"/)
+  assert.doesNotMatch(nodes['#dialog'].innerHTML,/Sign in with ChatGPT/)
+  assert.equal(run('tutorMode'),'device')
+  run("closeDialog();hasAI=hostedAI=false;go('music');actions['music-mode']()")
+  assert.match(nodes['#dialog'].innerHTML,/return_to=%2F%23music/)
+})

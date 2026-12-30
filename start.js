@@ -58,23 +58,45 @@ function route(){
   go(Object.hasOwn(views,key)?key:'home')
 }
 window.addEventListener('popstate',route)
+const isHosted=()=>location.protocol!=='file:'&&document.documentElement?.hasAttribute('data-hosted')===true
+let checkingCloud=false
+function cloudAccess(){
+  if(!isHosted())return ''
+  if(checkingCloud)return '<p class="hint" role="status">Checking OpenAI access…</p>'
+  const route=screenId==='music'?'music':'tutor'
+  const note=typeof navigator!=='undefined'&&navigator.onLine===false?'برای مدل آنلاین به اینترنت وصل شو. تمرین روی دستگاه در دسترسه.':'ارتباط با سرور برقرار نشد. اگر ورودت منقضی شده، دوباره وارد شو. با ورود دوباره، گفت‌وگوی باز پاک می‌شه.'
+  return `<div class="stack">${fa(note,'hint')}<div class="row">${btn('check-cloud','Retry connection','subtle')}<a class="link" href="/signin-with-chatgpt?return_to=%2F%23${route}" target="_top">Sign in with ChatGPT</a></div></div>`
+}
+async function checkCloud(){
+  if(checkingCloud||!isHosted())return
+  checkingCloud=true
+  try{
+    const data=await api('tutor')
+    hostedAI=hasAI=data.service==='lingobeat'&&data.ai===true
+  }catch{hostedAI=hasAI=false}
+  finally{checkingCloud=false}
+  if(screenId==='tutor'&&!preparing&&tutorMode==='device'&&!coachReady()){
+    const slot=$('#voice-cta')
+    if(slot)slot.innerHTML=setupBox()
+  }
+  const dialog=$('#dialog')
+  if(dialog?.open&&dialog.querySelector?.('[data-cloud-choice]')){
+    if(screenId==='tutor')tutorModes()
+    else if(screenId==='music')actions['music-mode']()
+  }
+}
+actions['check-cloud']=async(_,button)=>{
+  if(button)button.disabled=true
+  await checkCloud()
+}
 async function boot(){
   const remote=location.protocol!=='file:'&&!document.documentElement?.hasAttribute('data-standalone')
   if(remote && 'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
-  if(remote&&document.documentElement?.hasAttribute('data-hosted')){
-    // Render first so an offline launch never depends on server status.
+  if(remote&&isHosted()){
+    // An offline launch must never depend on authentication or network availability.
+    const ready=checkCloud()
     route()
-    try{
-      const data=await api('tutor')
-      if(data.service==='lingobeat'&&data.ai===true){
-        hostedAI=hasAI=true
-        if(screenId==='tutor'&&!preparing&&tutorMode==='device'&&!$('#dialog')?.open&&!coachReady()){
-          const slot=$('#voice-cta')
-          if(slot)slot.innerHTML=setupBox()
-        }
-      }
-    }catch{ /* Local practice remains available when the server is offline. */ }
-    return
+    return ready
   }
   if(remote && !document.documentElement?.hasAttribute('data-static')){
     try{const data=await api('session');if(data.service==='lingobeat')switchAccount(data)}

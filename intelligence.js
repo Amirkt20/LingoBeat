@@ -96,7 +96,10 @@ const Intelligence = (() => {
   }
   async function ask(mode,kind,input,report,signal) {
     if(mode==='server') {
-      const response=await fetch('/api/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:signal||AbortSignal.timeout(65000)})
+      const response=await fetch('/api/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal:signal||AbortSignal.timeout(65000)}).catch(e=>{
+        if(e.name==='AbortError'||e.name==='TimeoutError')throw e
+        throw Object.assign(Error('اتصال به سرور قطع شده. اینترنت و وضعیت ورود به حساب رو بررسی کن.'),{code:'unavailable'})
+      })
       const data=await response.json().catch(()=>null)
       if(!response.ok||!data)throw Object.assign(new Error(data?.error||'سرویس در دسترس نیست. دوباره وارد برنامه شو یا حالت محلی رو انتخاب کن.'),{code:data?.code||'unavailable'})
       return validate(kind,input,data)
