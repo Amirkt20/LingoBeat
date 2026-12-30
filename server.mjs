@@ -8,8 +8,7 @@ import Learn from './learning.js'
 import Intelligence from './intelligence.js'
 import english from './english.js'
 
-const files='index.html mark.svg styles.css icons.js english.js learning.js intelligence.js audio.js notebook-pdf.js app.js practice.js studio.js personal.js start.js london.webp studio.webp'.split(' ')
-const mime={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',webp:'image/webp'}
+import {files,mime} from './assets.mjs'
 const random=()=>randomBytes(32).toString('hex')
 const digest=s=>createHash('sha256').update(s).digest('hex')
 const derive=(pw,salt)=>promisify(scrypt)(pw,salt,64,{N:32768,r:8,p:3,maxmem:64*1024*1024})
@@ -47,6 +46,15 @@ export function application(db,{key=process.env.OPENAI_API_KEY,origin=process.en
       const file=path==='/'?'index.html':path.slice(1)
       if(!files.includes(file)||!['GET','HEAD'].includes(request.method))return error('Not found',404)
       const type=file.split('.').pop()
+      if(type==='mp4'){
+        const data=await readFile(new URL(file,import.meta.url))
+        const headers={...common,'Content-Type':mime.mp4,'Accept-Ranges':'bytes','Content-Length':String(data.length)}
+        const range=/^bytes=(\d+)-(\d*)$/.exec(request.headers.get('range')||'')
+        if(!range||request.method==='HEAD')return new Response(request.method==='HEAD'?null:data,{headers})
+        const start=+range[1],end=Math.min(data.length-1,range[2]?+range[2]:data.length-1)
+        if(start>end)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+data.length}})
+        return new Response(data.subarray(start,end+1),{status:206,headers:{...headers,'Content-Range':'bytes '+start+'-'+end+'/'+data.length,'Content-Length':String(end-start+1)}})
+      }
       return new Response(request.method==='HEAD'?null:await readFile(new URL(file,import.meta.url)),{headers:{
         ...common,'Content-Type':mime[type],'Cache-Control':type==='webp'?'public, max-age=86400':'no-cache',
         'Content-Security-Policy':"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval' https://esm.run https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https: blob:; worker-src 'self' blob:; media-src 'self' blob:; img-src 'self' data: blob:"

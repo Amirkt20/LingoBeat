@@ -1,4 +1,4 @@
-let lesson,placement,review
+let lesson,placement,review,reverseDeck=false
 function startLesson(id){
   const u=course.units.find(u=>u.id===id)
   if(!u)return go('lessons')
@@ -44,7 +44,7 @@ function exercise() {
       `<div class="words slot">${selected.map(i=>btn('word',esc(words[i]),'token',i,done?'disabled':'')).join('')||'<span class="muted">Your sentence</span>'}</div>
         <div class="words">${words.map((w,i)=>btn('word',esc(w),'token',i,(done||selected.includes(i))?'disabled':'')).join('')}</div>`
   }else if(type==='write') {
-    body=fa(card.fa,'question')+`<form id="written"><input name="sentence" placeholder="Type the English sentence…" maxlength="300" required autocomplete="off" aria-label="English sentence" value="${esc(answer)}" ${done?'disabled':''}></form>`
+    body=fa(card.fa,'question')+`<form novalidate id="written"><input name="sentence" placeholder="Type the English sentence…" maxlength="300" required autocomplete="off" aria-label="English sentence" value="${esc(answer)}" ${done?'disabled':''}></form>`
   }else if(type==='speak'){
     body=`<h2 class="question">${esc(card.en)} ${round('say','Volume2','Hear the sentence',card.en,'tint')}</h2>${fa(card.fa)}
       <div class="centered">${btn('shadow',icon('Mic')+'Speak now','primary','',done?'disabled':'')}</div>
@@ -136,10 +136,10 @@ views.cards=()=>{
     <div class="centered">${btn('all-cards','Extra practice','subtle')}${btn('go',review.count>index&&!review.all?'Next session':'Back home','primary',review.count>index&&!review.all?'cards':'home')}</div></div>`
   const prev=state.cards[card.id]
   return top+`<section class="lesson-wrap">
-    <div class="toolbar"><strong>English to Persian</strong><span>${index+1} of ${pool.length}</span></div>${bar(100*index/pool.length)}
+    <div class="toolbar">${btn('reverse',icon('Languages',17)+(reverseDeck?'Persian first':'English first'),'link')}<span>${index+1} of ${pool.length}</span></div>${bar(100*index/pool.length)}
     <div class="panel quiz flash">
       <div class="toolbar">${round('say','Volume2','Play phrase',card.en,'tint')}${round('save-card','Bookmark','Save phrase')}</div>
-      ${btn('flip',`<strong>${esc(card.en)}</strong>${flipped?fa(card.fa):'<span class="muted">Tap to reveal the meaning</span>'}`,'flip')}
+      ${btn('flip',`${reverseDeck?fa(card.fa,'large-meaning'):'<strong>'+esc(card.en)+'</strong>'}${flipped?(reverseDeck?'<strong>'+esc(card.en)+'</strong>':fa(card.fa)):'<span class="muted">Tap to reveal the answer</span>'}`,'flip')}
       ${flipped?(review.all?btn('rate','Next card','primary full','extra'):`<div class="rates">${['again','hard','good'].map((rating,i)=>btn('rate',['Again','Hard','Got it'][i]+`<small>${i===0?'10 min':Math.min(365,Learn.schedule(prev,rating).interval)+'d'}</small>`,i===2?'primary':'subtle',rating)).join('')}</div>`):btn('flip','Show answer','primary full')}
     </div>
     ${fa('قبل از دیدن جواب، معنی رو از حافظه بگو. با هر پاسخ زمان مرور بعدی تنظیم می‌شه.','hint')}</section>`
@@ -156,8 +156,9 @@ Object.assign(actions,{
   shadow:(_,el)=>dictate(el,text=>grade(text)),
   self:nextStep,retry:()=>{prepareStep();redraw()},
   test:v=>{if(+v===course.placement[placement.index][2])placement.score++;placement.index++;redraw()},
+  reverse:()=>{reverseDeck=!reverseDeck;review.flipped=false;redraw()},
   flip:()=>{review.flipped=!review.flipped;redraw()},
-  'save-card':()=>{const c=review.pool[review.index]; editNote(c,c.source||'Flashcards',!!c.source)},
+  'save-card':()=>{const c=review.pool[review.index]; editNote(c,c.source||'Flashcards',c.id.startsWith('n-'))},
   'all-cards':()=>{startCards(true);redraw()},
   rate:rating=>{
     const card=review.pool[review.index]

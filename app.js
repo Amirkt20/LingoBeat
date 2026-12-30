@@ -2,6 +2,10 @@
 const $=s=>document.querySelector(s)
 const $$=s=>[...document.querySelectorAll(s)]
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+Object.assign(glyphs,{
+  Film:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 3v18M17 3v18M3 8h4m10 0h4M3 16h4m10 0h4M7 12h10"/>',
+  Game:'<path d="M8 5h8c3 0 4 2 5 7l1 5a2.7 2.7 0 0 1-4.6 2l-3-3H9.6l-3 3A2.7 2.7 0 0 1 2 17l1-5c1-5 2-7 5-7Z"/><path d="M6 10h4M8 8v4m7-1h.1m2.8-2h.1"/>'
+})
 const courses={[english.key]:english}
 const course=courses[english.key]
 const icon=(name,size=21,extra='')=>`<svg class="icon ${extra}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyphs[name]||''}</svg>`
@@ -23,7 +27,7 @@ let state=load(), screenId='home', noticeTimer, session=null, server=false, hasA
 const actions={}, forms={}, views={}
 const nav=[
   ['home','House','Home'],['lessons','BookOpen','Lessons'],['music','Headphones','Music Lab'],
-  ['tutor','AudioLines','AI Tutor'],['cards','Layers','Flashcards'],['notes','NotebookText','Notebook'],['progress','ChartNoAxesColumn','Progress']
+  ['tutor','AudioLines','AI Tutor'],['library','LibraryBig','Library'],['films','Film','Short films'],['games','Game','Games'],['cards','Layers','Flashcards'],['notes','NotebookText','Notebook'],['progress','ChartNoAxesColumn','Progress']
 ]
 const heading=(title,sub,other='')=>`<header class="page-head"><div><h1>${esc(title)}</h1>${sub?`<p class="muted">${esc(sub)}</p>`:''}</div>${other}</header>`
 function toast(message){
@@ -59,9 +63,14 @@ function selectLevel(level){
 }
 function go(name) {
   if(!Object.hasOwn(views,name))return
+  if(name==='game'&&!game)name='games'
+  if((name==='reader'||name==='quiz')&&!reading)name='library'
+  if(name==='clip'&&!ownClip)name='films'
   closeDialog()
   AudioLab.cancel()
   if(screenId==='music')leaveMusic()
+  if(screenId==='reader'||screenId==='quiz'||screenId==='clip')stopReading()
+  if(!['games','game'].includes(name))game=null
   if(name==='cards')startCards()
   if(name==='notes')noteQuery=''
   if(name!=='lesson')lesson=null
@@ -73,12 +82,16 @@ function go(name) {
   render()
   window.scrollTo(0,0)
 }
+function sectionId(){
+  if(['reader','quiz'].includes(screenId))return reading?.book.kind==='film'?'films':'library'
+  return ({lesson:'lessons',placement:'lessons',game:'games',clip:'films'})[screenId]||screenId
+}
 function sidebar() {
-  const section=screenId==='lesson'||screenId==='placement'?'lessons':screenId
+  const section=sectionId()
   return `<aside>
     ${btn('go','<img src="mark.svg" alt="">Lingo<span>Beat</span>','brand','home')}
     <nav aria-label="Main navigation">
-    ${nav.map(([id,ic,label],i)=>`${i===0?'<small>LEARN</small>':''}${i===5?'<small>PERSONAL</small>':''}
+    ${nav.map(([id,ic,label],i)=>`${i===0?'<small>LEARN</small>':''}${id==='notes'?'<small>PERSONAL</small>':''}
       ${btn('go',icon(ic)+`<span>${label}</span>`,'navrow '+(section===id?'active':''),id,'aria-label="'+label+'" title="'+label+'" '+(section===id?'aria-current="page"':''))}`).join('')}
     </nav>
     <div class="side-foot">
@@ -90,11 +103,11 @@ function sidebar() {
     ${btn('go','<img src="mark.svg" alt="">Lingo<span>Beat</span>','brand','home')}
     ${btn('go',esc([...state.name][0]?.toUpperCase()),'avatar','settings','aria-label="Profile and settings"')}
   </div>
-  <nav class="phone-nav" aria-label="Mobile navigation">${[...nav.slice(0,4),nav[5],['more','Menu','More']].map(([id,ic,n])=>btn(id==='more'?'more':'go',icon(ic,21)+'<span>'+n+'</span>',section===id?'active':'',id)).join('')}</nav>`
+  <nav class="phone-nav" aria-label="Mobile navigation">${[nav[0],nav[4],nav[6],nav[3],['more','Menu','More']].map(([id,ic,n])=>btn(id==='more'?'more':'go',icon(ic,21)+'<span>'+n+'</span>',(id==='more'?!['home','library','games','tutor'].includes(section):section===id)?'active':'',id)).join('')}</nav>`
 }
 function render(){
-  document.title=`${nav.find(n=>n[0]===screenId)?.[2]||'English'} · LingoBeat`
-  $('#app').innerHTML=sidebar()+`<main><div class="content" id="view">${views[screenId]()}</div></main>`
+  document.title=`${({reader:reading?.book.title,quiz:'Quick check',game:'Game',clip:'My clip',settings:'Settings',lesson:'Lesson',placement:'Level check'})[screenId]||nav.find(n=>n[0]===sectionId())?.[2]||'English'} · LingoBeat`
+  $('#app').innerHTML=sidebar()+`<main data-screen="${screenId}"><div class="content" id="view">${views[screenId]()}</div></main>`
   afterRender()
 }
 function redraw(){
@@ -104,6 +117,8 @@ function redraw(){
 function afterRender(){
   if(screenId==='tutor') {const log=$('#chat-log');log.scrollTop=log.scrollHeight}
   if(screenId==='music')bindTrack()
+  if(screenId==='reader')bindReader()
+  if(screenId==='clip')bindClip()
 }
 function greeting(){
   const h=new Date().getHours()
@@ -177,7 +192,7 @@ function dailyGoal(){
     }).join('')}</div>
   </div>`
 }
-views.home=()=>dashHeader()+hero()+studioLinks()+`<div class="dash-bottom group">
+views.home=()=>dashHeader()+hero()+discover()+studioLinks()+`<div class="dash-bottom group">
   <section><div class="section-head"><h2>Learning path</h2>${btn('go','View all '+icon('ChevronRight',16),'link','lessons')}</div>${pathList(3)}</section>
   <section><div class="section-head"><h2>Daily goal</h2>${round('goal','Pencil','Edit daily goal')}</div>${dailyGoal()}</section></div>`
 views.lessons=()=>heading('Lessons','Practical English, one conversation at a time.',btn('placement',icon('Gauge',19)+'Level check','subtle'))+
@@ -190,6 +205,11 @@ views.progress=()=>{
     <div class="dash-bottom group"><section><div class="section-head"><h2>Last seven days</h2></div>
     <div class="panel chart">${Array.from({length:7},(_,i)=>state.stats[Learn.day(i-6)]||0).map((v,i,all)=>`<div><span>${v}</span><div style="height:${Math.max(3,Math.round(v/Math.max(...all,state.goal)*105))}px"></div>${new Date(Learn.day(i-6)+'T12:00:00').toLocaleDateString('en',{weekday:'short'})}</div>`).join('')}</div>
     </section><section><div class="section-head"><h2>Daily goal</h2>${round('goal','Pencil','Change goal')}</div>${dailyGoal()}</section></div>
+    <div class="group panel padded media-progress">
+      ${btn('go',icon('BookOpenText')+Stories.books.filter(finishedBook).length+' / 10 books','link','library')}
+      ${btn('go',icon('Film')+Stories.films.filter(finishedBook).length+' / 3 films','link','films')}
+      ${btn('go',icon('Game')+Object.values(state.games||{}).reduce((a,b)=>a+b,0)+' / 15 game best','link','games')}
+    </div>
     <div class="section-head group"><h2>Course progress</h2></div><div class="panel padded course-progress">${Object.entries(course.levels).map(([k,n])=>{
       const done=course.units.filter(u=>u.level===k&&state.progress[u.id]?.done).length
       return btn('level',`<span>${k} · ${n}</span>${bar(done*25)}${done} / 4 ${icon('ChevronRight',16)}`,'',k)
@@ -197,7 +217,7 @@ views.progress=()=>{
 }
 Object.assign(actions,{
   go,level:selectLevel,language:languageDialog,close:closeDialog,
-  more:()=>showDialog('More',`<div class="choices">${[nav[4],nav[6],['settings','Settings','Settings']].map(([id,ic,n])=>btn('go',icon(ic)+n,'choice',id)).join('')}${btn('language',icon('Languages')+'Course & level','choice')}</div>`),
+  more:()=>showDialog('More',`<div class="choices more-list">${[...nav.filter(n=>!['home','library','games','tutor'].includes(n[0])),['settings','Settings','Settings']].map(([id,ic,n])=>btn('go',icon(ic)+n,'choice',id)).join('')}${btn('language',icon('Languages')+'Course & level','choice')}</div>`),
   goal:()=>showDialog('Daily goal',`<p class="muted">One lesson earns 25 XP. Add a few flashcards for an extra challenge.</p><div class="choices">${[15,30,50,75,100].map(v=>btn('set-goal',v+' XP'+(v===state.goal?icon('Check'):''),'choice '+(v===state.goal?'selected':''),v)).join('')}</div>`),
   'set-goal':v=>{state.goal=Number(v);save();closeDialog();render();toast('Daily goal updated')},
   say:(s,el)=>AudioLab.speak(s,course.voice,el.classList.contains('slow')?0.68:state.speed)

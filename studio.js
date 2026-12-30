@@ -10,7 +10,7 @@ function engineDialog(){
   showDialog('Choose a tutor',`<p class="muted">Pick how your conversations and translations are processed.</p>
     <div class="choices">
       ${btn('set-engine',icon('MessagesSquare')+'<span><strong>Guided practice</strong><small>Offline prompts, common mistake checks and course translations. No generative AI.</small></span>','choice '+(mode==='guided'?'selected':''),'guided')}
-      ${btn('set-engine',icon('Laptop')+'<span><strong>On-device AI</strong><small>English conversation and Persian translation. First use downloads about 1 GB from model hosts. Requires WebGPU and a compatible browser.</small></span>','choice '+(mode==='local'?'selected':''),'local',modelLoading?'disabled':'')}
+      ${btn('set-engine',icon('Laptop')+`<span><strong>On-device AI</strong><small>English conversation and Persian translation. ${isPhone()?'Compact model on mobile. Several hundred MB on first use.':'First use downloads about 1 GB from model hosts.'} Requires WebGPU and a compatible browser.</small></span>`,'choice '+(mode==='local'?'selected':''),'local',modelLoading?'disabled':'')}
       ${hasAI?btn('set-engine',icon('Cloud')+'<span><strong>Server AI</strong><small>Send the text of this task and recent turns to the configured OpenAI service. Sign in first.</small></span>','choice '+(mode==='server'?'selected':''),'server'):''}
     </div><p id="dialog-progress" class="hint" role="status">${modelLoading?esc(modelReport):''}</p>
     ${fa('در حالت تمرینی فقط چند خطای رایج بررسی می‌شه. برای گفت‌وگوی آزاد یا ترجمهٔ متن جدید، مدل هوش مصنوعی رو فعال کن.','hint')}`)
@@ -30,7 +30,7 @@ actions['set-engine']=async v=>{
     modelLoading=true
     const el=$('#dialog [data-id="local"]')
     el.disabled=true
-    try{await Intelligence.webModel(report)}
+    try{await Intelligence.webModel(report,isPhone())}
     catch(e){el.disabled=false;fail(new Error(friendlyError(e)));return}
     finally{modelLoading=false;report('')}
   }
@@ -61,8 +61,8 @@ views.tutor=()=>heading('AI Tutor','Speak or type in English. Get feedback in Pe
       ${chat.busy?`<p class="hint" id="model-progress">${esc(modelReport||'Thinking…')}</p>`:''}
       ${chat.error?fa(chat.error,'error'):''}
     </div>
-    ${mode==='guided'?`<div class="guided">${fa('حالت تمرینی با سؤال‌های آماده و اصلاح خطاهای رایج فعاله. برای مکالمهٔ آزاد، مدل رو فعال کن.')}${btn('engine','Enable AI','link')}</div>`:''}
-    <form id="message" class="composer">
+    ${mode==='guided'?`<div class="guided">${fa('تمرین با سؤال‌های آماده و اصلاح خطاهای رایج')}${btn('engine','Enable AI','link')}</div>`:''}
+    <form novalidate id="message" class="composer">
       ${round('talk','Mic','Speak and send a message','','speak')}
       <input placeholder="Type a message…" aria-label="Message" name="text" autocomplete="off" maxlength="700" value="${esc(chat.draft)}" ${chat.busy?'disabled':''} required>
       <button class="send" aria-label="Send" ${chat.busy?'disabled':''}>${icon('SendHorizontal',20)}</button>
@@ -77,7 +77,8 @@ async function sendMessage(value){
     chat.draft='';redraw()
     editNote(last.correction?{en:last.correction,memo:last.reason}:{en:last.reply,fa:last.fa},'AI Tutor');return
   }
-  const memory=chat.turns.slice(-6).map(t=>t.user?{learner:t.user}:{tutor:t.reply})
+  const memory=chat.turns.slice(chat.story?-5:-6).map(t=>t.user?{learner:t.user}:{tutor:t.reply})
+  if(chat.story)memory.unshift({tutor:'Story for our discussion. '+chat.story.lines.map(x=>x.en).join(' ')})
   const turn=(chat.turns.length-1)/2
   chat.turns.push({user:text});chat.draft='';chat.busy=true;chat.error='';report('');redraw()
   try{
@@ -97,6 +98,13 @@ async function sendMessage(value){
 }
 forms.message=d=>sendMessage(d.get('text'))
 Object.assign(actions,{
+  'story-talk':()=>{
+    const b=reading.book
+    chat=newChat(5)
+    chat.story=b
+    chat.turns[0]={reply:'How would you describe “'+b.title+'” to a friend?',fa:'این داستان رو چطور برای یک دوست تعریف می‌کنی؟'}
+    go('tutor')
+  },
   'reset-chat':()=>{AudioLab.cancel();chat=newChat(chat.scenario);redraw()},
   autoplay:()=>{state.autoplay=!state.autoplay;save();if(!state.autoplay)AudioLab.cancel();redraw()},
   talk:(_,el)=>{if(!chat.busy)dictate(el,sendMessage)},
@@ -153,6 +161,7 @@ function musicProblem(){
 }
 function musicControls(){
   const disabled=music.busy||music.recording?'disabled':''
+  const canTab=typeof navigator!=='undefined'&&!!navigator.mediaDevices?.getDisplayMedia&&!isPhone()
   const voice=music.recording
   const ext=music.file?.type?.includes('mp4')?'m4a':music.file?.type?.includes('ogg')?'ogg':'webm'
   return `<section class="panel padded source">
@@ -164,10 +173,10 @@ function musicControls(){
         ${btn('translate-audio',icon('Languages',18)+'Translate recording','primary full','',disabled)}
         ${btn('transcribe','Transcribe only','link','',disabled)}
         ${AudioLab.supportsTrack()?btn('browser-prompt','Use browser speech','link','',disabled):''}`:
-        fa('از بخشی که خواننده می‌خونه حدود ۱۵ تا ۳۰ ثانیه ضبط کن. برای آهنگ داخل مرورگر، تب پخش و اشتراک صدای اون رو انتخاب کن.','muted')}
+        fa(!canTab?'فایل صوتی رو از گوشی باز کن یا با میکروفون از یک دستگاه دیگه ضبط کن. ضبط مستقیم صدای اپ‌های دیگه روی این دستگاه در دسترس نیست.':'از بخشی که خواننده می‌خونه حدود ۱۵ تا ۳۰ ثانیه ضبط کن. برای آهنگ داخل مرورگر، تب پخش و اشتراک صدای اون رو انتخاب کن.','muted')}
       <input type="file" id="upload" accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg,.flac" hidden>
       ${btn('upload',icon('Upload',18)+(music.url?'Change audio':'Open audio'),(music.url?'subtle':'primary')+' full','',disabled)}
-      <div class="row">${btn('capture',icon('Mic',18)+'Mic','subtle','mic',disabled)}${btn('capture',icon('MonitorUp',18)+'Tab audio','subtle','tab',disabled)}</div>`}
+      <div class="row">${btn('capture',icon('Mic',18)+'Mic','subtle','mic',disabled)}${canTab?btn('capture',icon('MonitorUp',18)+'Tab audio','subtle','tab',disabled):''}</div>`}
     <p class="hint">Use audio you have permission to share. Record up to 3 min, or open a file up to 24 MB and 10 min. Save a recording before closing this page.</p>
     ${!music.file?btn('sample','Try original sample lines '+icon('ArrowRight',17),'link','',disabled):''}
   </section>`
@@ -186,7 +195,7 @@ views.music=()=>{
       </div>
       ${music.busy?`<p role="status" id="model-progress">${esc(modelReport)}</p>`:''}
       ${musicProblem()}
-      <textarea id="lyrics" aria-label="Lyrics" maxlength="12000" rows="7" placeholder="Paste your own English lines, or choose audio to get started…" ${locked}>${esc(music.lyrics)}</textarea>
+      <textarea style="resize:none" id="lyrics" aria-label="Lyrics" maxlength="12000" rows="7" placeholder="Paste your own English lines, or choose audio to get started…" ${locked}>${esc(music.lyrics)}</textarea>
       <div class="toolbar"><span class="muted">English ${icon('ArrowRight',15)} <span lang="fa">فارسی</span></span>
         ${btn('translate',icon('Languages',18)+'Translate','primary','',locked)}</div>
       ${music.pairs.length?`<div class="translations"><div class="tip song-quiz"><span>Test your listening</span>${btn('cloze',icon('ListChecks',17)+'Fill the gaps','subtle')}</div><div class="phrases">${music.pairs.map(songLine).join('')}</div></div>`:''}
@@ -226,7 +235,7 @@ function transcriptRows(){
 async function translate(){
   const rows=transcriptRows()
   if(!rows.length){
-    if(music.file)return fromAudio('normal',true)
+    if(music.file)return fromAudio(isPhone()?'light':'normal',true)
     return toast('اول یک ضبط یا چند خط انگلیسی وارد کن.')
   }
   if(music.lyrics.length>12000||rows.length>150||rows.some(r=>r.length>350))return toast('حداکثر ۱۵۰ خط با ۳۵۰ حرف در هر خط وارد کن.')
@@ -261,7 +270,7 @@ async function translate(){
 async function fromAudio(method,withTranslation){
   const original=music
   if(!original.file||original.busy)return
-  if(withTranslation&&transcriptRows().length&&method==='normal')return translate()
+  if(withTranslation&&transcriptRows().length&&method!=='browser')return translate()
   const ok=await musicTask('speech',async(target,update)=>{
     const segments=method==='browser'?await AudioLab.browserSpeech(target.file,update):
       await AudioLab.transcribe(target.file,update,method==='light')
@@ -274,7 +283,7 @@ async function fromAudio(method,withTranslation){
 Object.assign(actions,{
   'music-mode':()=>showDialog('Persian translation',`<div class="choices">
     ${btn('set-engine',icon('Languages')+'<span><strong>Local Persian</strong><small>Specialised English to Persian translation on your device. First download about 640 MB. No GPU or API key needed.</small></span>','choice '+(mode==='guided'?'selected':''),'guided')}
-    ${btn('set-engine',icon('Laptop')+'<span><strong>On-device AI</strong><small>Use the tutor model instead. Requires WebGPU and a download of about 1 GB.</small></span>','choice '+(mode==='local'?'selected':''),'local')}
+    ${btn('set-engine',icon('Laptop')+'<span><strong>On-device AI</strong><small>Use the tutor model instead. Requires WebGPU and a large first download.</small></span>','choice '+(mode==='local'?'selected':''),'local')}
     ${hasAI?btn('set-engine',icon('Cloud')+'<span><strong>Server AI</strong><small>Send the transcript to the configured OpenAI service. Requires sign-in.</small></span>','choice '+(mode==='server'?'selected':''),'server'):''}</div>
     ${fa('انتخاب این گزینه‌ها حالت مربی رو هم تغییر می‌ده. مترجم فارسی محلی از حالت تمرینی مربی جداست.','hint')}`),
   'browser-prompt':()=>showDialog('Use browser speech?',`
@@ -303,8 +312,8 @@ Object.assign(actions,{
     }catch(e){toast(friendlyError(e))}
   },
   stop:()=>music.recording?.stop(),
-  transcribe:()=>fromAudio('normal',false),
-  'translate-audio':()=>fromAudio('normal',true),
+  transcribe:()=>fromAudio(isPhone()?'light':'normal',false),
+  'translate-audio':()=>fromAudio(isPhone()?'light':'normal',true),
   light:()=>fromAudio('light',true),
   'clear-music':()=>{clearTrack();redraw()},
   sample:()=>{clearTrack();music.lyrics=course.sample.map(p=>p[0]).join('\n');return translate()},

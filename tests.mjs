@@ -5,6 +5,7 @@ import {runInContext,createContext} from 'node:vm'
 import {application,modelResult} from './server.mjs'
 import {storage} from './storage.mjs'
 import english from './english.js'
+import Stories from './stories.js'
 import Learn from './learning.js'
 import Intelligence from './intelligence.js'
 import NotePDF from './notebook-pdf.js'
@@ -147,10 +148,10 @@ test('all screens render and every visible button is wired',async()=>{
   const {run,nodes}=await harness()
   assert.match(nodes['#app'].innerHTML,/Making plans/)
   const actions=run('Object.keys(actions)')
-  for(const view of ['lessons','cards','music','tutor','notes','progress','settings','home']){
+  for(const view of ['library','films','games','lessons','cards','music','tutor','notes','progress','settings','home']){
     run(`go('${view}')`)
     const html=nodes['#app'].innerHTML
-    assert.ok(html.includes('<main>'))
+    assert.ok(html.includes('<main data-screen="'+view+'">'))
     assert.doesNotMatch(html,/undefined|NaN|<script/)
     for(const [,name] of html.matchAll(/data-do="([^"]+)"/g))assert.ok(actions.includes(name),name)
   }
@@ -344,4 +345,67 @@ test('browser speech starts with a track only after explicit confirmation',async
   assert.equal(run('track.readyState'),'ended')
   assert.equal(run('music.lyrics'),'Turn the light off.')
   assert.equal(run('mtCalls'),0)
+})
+
+test('readers and films have distinct bilingual lines with vocabulary in context',()=>{
+  assert.equal(Stories.films.length,3)
+  for(const level in english.levels)assert.equal(Stories.books.filter(b=>b.level===level).length,2)
+  assert.equal(new Set(Stories.words.map(x=>x.id)).size,Stories.words.length)
+  for(const b of Stories.all){
+    assert.equal(b.check.length,5)
+    b.lines.forEach((x,i)=>{
+      assert.match(x.fa,/[\u0600-\u06ff]/)
+      assert.match(x.meaning,/[\u0600-\u06ff]/)
+      assert.ok(x.en.toLowerCase().includes(x.term.toLowerCase()),x.id)
+      if(b.kind==='film')assert.ok(i?x.at>b.lines[i-1].at:x.at===0)
+    })
+  }
+})
+test('resume a book, ace its quiz twice and discuss it with the tutor',async()=>{
+  const {run}=await harness()
+  assert.equal(run("openWork('window');actions['step-line']('1');go('home');openWork('window');reading.i"),1)
+  for(let i=0;i<2;i++){
+    run("quizStart();for(let j=0;j<3;j++){let q=reading.quiz.questions[j];actions['quiz-answer'](String(q.options.indexOf(q.a)));actions['quiz-next']()}")
+    assert.equal(run("xp()"),15)
+  }
+  assert.equal(run("actions['story-talk']();chat.scenario"),5)
+  assert.match(run('chat.turns[0].reply'),/Night Window/)
+  await run("sendMessage('I am agree')")
+  assert.equal(run("chat.turns.at(-1).correction"),'I agree')
+  assert.equal(run("Learn.validState(state,course)"),true)
+})
+test('all games have enough vocabulary at each level, mistakes join spaced review',async()=>{
+  const {run}=await harness()
+  for(const level in english.levels)for(const mode of ['spell','match','missing']){
+    assert.equal(run("state.level='"+level+"';deal('"+mode+"').length"),5)
+  }
+  run("startRound('match');game.words.forEach((w,i)=>{pairChoice(0,i);pairChoice(1,game.other.indexOf(w))})")
+  assert.equal(run("game.score"),5)
+  assert.equal(run("state.games.match"),5)
+  assert.equal(run("xp()"),10)
+  assert.ok(run("startRound('missing');judge('wrong');Learn.deck(course,state).some(c=>c.id===game.words[0].id)"))
+  assert.equal(run("Learn.validState(state,course)"),true)
+  assert.equal(run("state.games.match=9;Learn.validState(state,course)"),false)
+})
+test('film cues advance with video and imported SRT and WebVTT keep bilingual captions',async()=>{
+  const {run}=await harness()
+  assert.equal(run("openWork('scarf'); const m=$('#scene');m.onplay();m.currentTime=7;m.ontimeupdate();reading.i"),2)
+  const parse=text=>run('parseCaptions('+JSON.stringify(text)+')')
+  const srt=parse('1\r\n00:00:02,100 --> 00:00:03,000\r\n<i>Yes</i>\r\nبله')[0]
+  assert.equal(srt.en,'Yes');assert.equal(srt.fa,'بله');assert.equal(srt.at,2.1)
+  assert.equal(parse('WEBVTT\n\n00:12.000 --> 00:13.050\nMorning!')[0].end,13.05)
+  assert.throws(()=>parse('00:09.000 --> 00:08.000\nNo'),/timed lines/)
+})
+test('iPhone manifest and media byte requests use the production asset list',async t=>{
+  const {db,request}=await setup(t)
+  const manifest=await (await request('/app.webmanifest')).json()
+  assert.equal(manifest.display,'standalone')
+  assert.equal((await request('/icon-180.png')).status,200)
+  const handle=application(db)
+  const range=bytes=>handle(new Request('http://localhost/scene-0.mp4',{headers:{Range:'bytes='+bytes}}))
+  const r=await range('0-1')
+  assert.equal(r.status,206)
+  assert.match(r.headers.get('Content-Range'),/^bytes 0-1\/\d+$/)
+  assert.equal((await r.arrayBuffer()).byteLength,2)
+  assert.equal((await range('900000000-')).status,416)
 })

@@ -5,10 +5,10 @@ function editNote(value={},source='My notes',existing=false){
   const found=existing?value:value.en&&state.notes.find(n=>Learn.normal(n.en)===Learn.normal(value.en)&&n.fa===(value.fa||''))
   const n=found||value
   editing={id:found?.id||'',source:found?.source||source}
-  showDialog(found?'Edit note':'Save to notebook',`<form id="note-form" class="stack">
+  showDialog(found?'Edit note':'Save to notebook',`<form novalidate id="note-form" class="stack">
     <label>English <input name="en" maxlength="1200" autocomplete="off" placeholder="A phrase, word or sentence" value="${esc(n.en)}"></label>
-    <label>Persian translation <textarea name="fa" lang="fa" dir="rtl" rows="2" maxlength="2000" placeholder="معنی فارسی رو بنویس">${esc(n.fa)}</textarea></label>
-    <label>Personal note<textarea name="memo" rows="4" dir="auto" maxlength="4000" placeholder="What made this difficult or interesting?">${esc(n.memo)}</textarea></label>
+    <label>Persian translation <textarea style="resize:none" name="fa" lang="fa" dir="rtl" rows="2" maxlength="2000" placeholder="معنی فارسی رو بنویس">${esc(n.fa)}</textarea></label>
+    <label>Personal note<textarea style="resize:none" name="memo" rows="4" dir="auto" maxlength="4000" placeholder="What made this difficult or interesting?">${esc(n.memo)}</textarea></label>
     <div class="row">${btn('dictate-note',icon('Mic',17)+'Dictate a note','link')}<select id="note-lang" aria-label="Dictation language"><option value="fa-IR">فارسی</option><option value="en-GB">English</option></select></div>
     <p class="hint">Notes with both languages become review cards. Dictation uses the browser speech service.</p>
     <button class="primary full">${icon('Check',18)}Save note</button>
@@ -36,10 +36,11 @@ function noteList(){
   </article>`).join('')}</div>`
 }
 views.notes=()=>heading('Notebook',state.notes.length+' saved '+(state.notes.length===1?'note':'notes'),btn('add-note',icon('Plus',18)+'New note','primary'))+
-  `<div class="note-tools"><label class="search">${icon('Search',19)}<input aria-label="Search notes" dir="auto" type="search" placeholder="Search in English or Persian…" id="search" value="${esc(noteQuery)}"></label>
+  `<div class="note-tools"><label class="search">${icon('Search',19)}<input aria-label="Search notes" dir="auto" type="search" placeholder="Search in English or Persian…" id="search" value="${esc(noteQuery)}"></label>${btn('clear-search',icon('X',16),'round','','id="clear-filter" aria-label="Clear search" '+(noteQuery?'':'hidden'))}
     ${round('print','FileText','Print or save a searchable PDF')}
     ${btn('pdf',icon('Download',18)+'Download PDF','subtle','',!state.notes.length?'disabled':'')}</div><div id="note-list">${noteList()}</div>`
 Object.assign(actions,{
+  'clear-search':()=>{noteQuery='';redraw();$('#search').focus()},
   'add-note':()=>editNote(),
   'dictate-note':(_,el)=>dictate(el,text=>{const target=$('#note-form [name="memo"]');target.value=(target.value+' '+text).trim().slice(0,4000)},$('#note-lang').value),
   'edit-note':id=>editNote(findNote(id),'',true),
@@ -93,6 +94,7 @@ async function flush(){
 }
 function switchAccount(data){
   imported=null
+  resetLibrary();game=null
   AudioLab.cancel();clearTrack();chat=newChat();lesson=null;placement=null;review=null
   hasAI=!!data.ai;server=true;session=data.user||null
   state=session?{...Learn.fresh(),...data.state}:load()
@@ -105,7 +107,7 @@ function accountDialog(register=false){
     ${fa('برای حساب کاربری و همگام‌سازی، نسخهٔ سرور برنامه رو اجرا کن.')}
     <pre>npm start</pre><p class="hint">Open http://localhost:4173 in your browser. The README covers setup and migration.</p>`)
   }
-  showDialog(register?'Create account':'Sign in',`<form id="account" class="stack">
+  showDialog(register?'Create account':'Sign in',`<form novalidate id="account" class="stack">
     <input type="hidden" name="type" value="${register?'register':'login'}">
     <label>Username <input name="username" required pattern="[a-zA-Z0-9_]{3,30}" title="3 to 30 letters, numbers or underscores" autocomplete="username"></label>
     <label>Password <input type="password" name="password" required minlength="10" maxlength="128" placeholder="At least 10 characters" autocomplete="${register?'new-password':'current-password'}"></label>
@@ -123,7 +125,7 @@ forms.account=async d=>{
   }finally{submit.disabled=false}
 }
 views.settings=()=>heading('Settings','Personalise your learning space.')+
-  `<div class="settings-grid"><form id="preferences" class="panel padded stack">
+  `<div class="settings-grid"><form novalidate id="preferences" class="panel padded stack">
     <h2>Learning preferences</h2>
     <label>Display name<input name="name" dir="auto" maxlength="24" required value="${esc(state.name)}"></label>
     <label>English level<select name="level">${Object.entries(course.levels).map(([k,v])=>`<option value="${k}" ${state.level===k?'selected':''}>${k} · ${v}</option>`).join('')}</select></label>
@@ -132,6 +134,8 @@ views.settings=()=>heading('Settings','Personalise your learning space.')+
     <label class="tick"><input type="checkbox" name="auto" ${state.autoplay?'checked':''}> Speak tutor responses aloud</label>
     <button class="primary">Save changes</button></form>
     <section class="stack">
+      <div class="panel padded stack"><h2>On iPhone</h2>${fa('در سافاری از منوی اشتراک‌گذاری، گزینهٔ افزودن به صفحهٔ اصلی رو بزن. برای انتقال پیشرفت بین دستگاه‌ها، از بخش پشتیبان‌گیری استفاده کن.','muted')}
+      ${btn('install-guide',icon('Phone',18)+'Home Screen guide','subtle')}</div>
       <div class="panel padded stack"><h2>Account</h2>
       ${session?`<div><strong>${esc(session.username)}</strong><p id="sync" class="muted">${esc(syncStatus)}</p></div>${btn('retry-sync','Retry sync','link','','id="retry-sync" '+(pending?'':'hidden'))}${btn('logout',icon('LogOut',18)+'Sign out','subtle')}`:
       `<p class="muted">Guest progress stays in this browser. Sign in on a LingoBeat server for sync across devices.</p>${btn('account',icon('UserRound',18)+(server?'Sign in or register':'About account sync'),'subtle')}`}
@@ -181,5 +185,5 @@ async function readBackup(file){
 }
 actions.restore=()=>{
   if(!imported)return
-  state=imported;imported=null;save();go('home');toast('Backup restored')
+  resetLibrary();game=null;state=imported;imported=null;save();go('home');toast('Backup restored')
 }

@@ -46,7 +46,8 @@ const Learn = (() => {
   }
   function deck(course,state) {
     const pool=course.units.filter(u=>state.progress[u.id]?.done||u.level===state.level).flatMap(u=>u.cards)
-    return [...state.notes.filter(n=>n.en&&n.fa),...pool].map(c=>({...c, due:state.cards[c.id]?.due||0}))
+    const missed=(s=>typeof Stories==='undefined'?[]:Stories.words.filter(c=>s.cards[c.id]&&!s.notes.some(n=>n.en===c.en&&n.fa===c.fa)))(state)
+    return [...state.notes.filter(n=>n.en&&n.fa),...missed,...pool].map(c=>({...c, due:state.cards[c.id]?.due||0}))
   }
   function validState(s,course) {
     const record=x=>!!x&&typeof x==='object'&&!Array.isArray(x)
@@ -58,6 +59,11 @@ const Learn = (() => {
     if(!Object.values(s.paid).every(v=>v===true))return false
     if(!Object.values(s.progress).every(p=>Number.isInteger(p?.step)&&p.step>=0&&p.step<6&&typeof p.done==='boolean'))return false
     if(!Object.values(s.cards).every(c=>Number.isSafeInteger(c?.due)&&Number.isSafeInteger(c.interval)&&Number.isSafeInteger(c.reps)))return false
+    if(s.reading!==undefined){
+      if(!record(s.reading)||!str(s.reading.last,36)||!record(s.reading.positions))return false
+      if(!Object.entries(s.reading.positions).every(([k,i])=>/^[a-z0-9-]{1,36}$/.test(k)&&Number.isInteger(i)&&i>=0&&i<500))return false
+    }
+    if(s.games!==undefined&&(!record(s.games)||!Object.entries(s.games).every(([k,v])=>['match','missing','spell'].includes(k)&&Number.isInteger(v)&&v>=0&&v<=5)))return false
     if(!Array.isArray(s.notes)||!s.notes.every(n=>record(n)&&str(n.id,100)&&/^n-[a-zA-Z0-9-]+$/.test(n.id)&&str(n.en,1200)&&str(n.fa,2000)&&str(n.memo,4000)&&str(n.source,100)&&Number.isSafeInteger(n.date)))return false
     return true
   }

@@ -17,11 +17,16 @@ document.addEventListener('click',async e=>{
 })
 document.addEventListener('submit',async e=>{
   e.preventDefault()
+  if(e.target.checkValidity && !e.target.checkValidity()){
+    const input=e.target.querySelector(':invalid')
+    if(input){input.setAttribute('aria-invalid','true');input.focus();fail(Error(input.validationMessage))}
+    return
+  }
   const handler=forms[e.target.id]
   if(handler){try{await handler(new FormData(e.target))}catch(err){fail(err)}}
 })
 document.addEventListener('input',e=>{
-  if(e.target.id==='search'){noteQuery=e.target.value;$('#note-list').innerHTML=noteList()}
+  if(e.target.id==='search'){if(e.isComposing)return;noteQuery=e.target.value;$('#clear-filter').hidden=!noteQuery;$('#note-list').innerHTML=noteList()}
   if(e.target.name==='text')chat.draft=e.target.value
   if(e.target.id==='lyrics'){
     music.lyrics=e.target.value
@@ -40,16 +45,22 @@ document.addEventListener('change',e=>{
 window.addEventListener('beforeunload',event=>{
   if(pending||syncing){event.preventDefault();event.returnValue=true}
 })
-window.addEventListener('pagehide',()=>{AudioLab.cancel();leaveMusic()})
+window.addEventListener('pagehide',()=>{AudioLab.cancel();leaveMusic();stopReading()})
 function route(){
   const key=location.hash.slice(1)
   if(key==='placement'&&!placement){placement={index:0,score:0}}
   if(key==='lesson'&&!lesson)return go('lessons')
+  if(['reader','quiz'].includes(key)&&!reading)return go('library')
+  if(key==='quiz'&&!reading?.quiz)return go('reader')
+  if(key==='game'&&!game)return go('games')
+  if(key==='clip'&&!ownClip)return go('films')
   go(Object.hasOwn(views,key)?key:'home')
 }
 window.addEventListener('popstate',route)
 async function boot(){
-  if(!document.documentElement?.hasAttribute("data-standalone")&&location.protocol!=="file:"){
+  const remote=location.protocol!=='file:'&&!document.documentElement?.hasAttribute('data-standalone')
+  if(remote && 'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+  if(remote && !document.documentElement?.hasAttribute('data-static')){
     try{const data=await api('session');if(data.service==='lingobeat')switchAccount(data)}
     catch{ /* Static hosting also supports guest practice. */ }
   }

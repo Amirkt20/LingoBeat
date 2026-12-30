@@ -2,7 +2,7 @@
 
 ![An evening over London](london.webp)
 
-An English study app for Persian speakers. Practise a conversation, turn your own recording into a listening exercise and bring difficult phrases back as flashcards.
+An English study app for Persian speakers. Read and listen at your level, watch illustrated short films, play with new words and bring difficult phrases back as flashcards.
 
 ## راه‌اندازی سریع
 
@@ -11,6 +11,14 @@ An English study app for Persian speakers. Practise a conversation, turn your ow
 برای شروع مکالمهٔ آزاد، در صفحهٔ مربی روی انتخاب حالت تمرین بزن و مدل روی دستگاه را فعال کن. دانلود اولیه به اینترنت و حدود یک گیگابایت فضا نیاز دارد. حالت تمرینی بدون مدل، فقط چند اشتباه رایج را بررسی می‌کند.
 
 برای تمرین با موسیقی، صدای تب پخش را با اجازه ضبط کن یا فایل خودت را باز کن. دکمهٔ ترجمهٔ ضبط، اول متن انگلیسی را استخراج و بعد آن را به فارسی ترجمه می‌کند. مترجم فارسی جدا از مربی اجرا می‌شود. در صورت بروز خطا، پیش از بستن صفحه فایل ضبط را ذخیره کن.
+
+## Install on iPhone
+
+Open the hosted HTTPS address in Safari. Choose **Share → Add to Home Screen**, turn on **Open as Web App** if offered and tap **Add**. Launch the icon before starting a study session. Private hosting may first ask you to sign in to the hosting account. On a phone, open **Library** for Books, Audio and Films. **More** includes Music Lab, Notebook, lessons and flashcards.
+
+If you have the source directory, run `npm run build` with Node.js 24+ and serve just `dist/` on an HTTPS static host. The manifest, touch icon, standalone display, mobile controls and service worker are included. When the browser supports caching and installation completes, the app can reuse the saved lessons and media offline. Device voices, downloaded models, authentication and browser storage availability vary. The static site keeps progress locally. The home screen app can have separate storage from Safari. Use **Settings → Study backup** to transfer a profile. Server-based accounts require the Node edition.
+
+On iPhone, choose an audio file under **Music Lab → Open audio** or use **Mic** with permission and an external sound source. This app cannot capture playback from another iPhone app in the background. For large model downloads, use Wi-Fi and keep the app open.
 
 ## Start
 
@@ -27,6 +35,9 @@ Open [localhost:4173](http://localhost:4173). The app only listens on loopback b
 
 ## What to try
 
+- Read ten original bilingual short stories, two per level from A1 through C1. Audio mode uses the device’s English speech synthesis. Change speed, repeat a line, practise speaking, hide translations, save expressions and resume at your last line. Each full-score quiz awards 15 XP once. Discuss opens a new tutor conversation about the story.
+- Watch three narrated illustrated shorts (A2, B1 and B2) with timed captions. You can also import your own video and timed UTF-8 SRT or WebVTT subtitles. Imported video stays in the browser. Translating a selected line uses your configured translation mode.
+- Games draw five expressions from your current level. Match meanings, complete a sentence or spell a word by ear. Mistakes enter the review queue. The first round in each format each day earns XP.
 - Pick A1 through C1 directly or take the eight-question level check. It is an informal starting point. Each of the 20 lessons introduces four phrases with Persian meanings, then uses recognition, listening, word ordering, recall and shadowing. Speech feedback compares words. It cannot evaluate an accent.
 - Earn 25 XP for the first completion of each lesson. Card ratings schedule another attempt in ten minutes or a later review in days. Practice history uses local dates. The daily activity goal is adjustable. XP is a personal incentive and is calculated on the client.
 - In Music Lab, try the original sample text or add audio you have permission to use. The app can capture a mic or a selected browser tab with shared audio. No screen images are recorded. Stop capture within three minutes or let it end automatically. File limits are 24 MB and ten minutes. Whisper downloads on demand and processes sound in the browser. Review the transcript before translation. Instruments and overlapping vocals can cause omissions or incorrect words. Keep the line count unchanged for timed playback and loops. Fill the gaps uses the supplied words. No song catalog, online lyric retrieval or recovery of missing lyrics.
@@ -46,11 +57,11 @@ Open [localhost:4173](http://localhost:4173). The app only listens on loopback b
 
 | Mode | Capability | Requirements |
 | --- | --- | --- |
-| Guided practice | Five scripted scenarios, limited grammar checks and course/sample translations. Music Lab uses its own translator for new text | Included offline for known phrases. Extra music models download on first use |
-| On-device AI | Free conversation, corrections and translation of new lines | Select Guided practice → On-device AI. WebGPU, sufficient memory and an initial download of roughly 1 GB |
+| Guided practice | Nine scripted scenarios, limited grammar checks and course/sample translations. Music Lab uses its own translator for new text | Included offline for known phrases. Extra music models download on first use |
+| On-device AI | Free conversation, corrections and translation of new lines | Select Guided practice → On-device AI. WebGPU and enough memory for an initial download of several hundred MB on mobile or roughly 1 GB on desktop |
 | Server AI | Structured replies and translations via the OpenAI Responses API | Start the server with an API key, sign in and choose Server AI |
 
-The browser model uses [WebLLM](https://webllm.mlc.ai/) and Qwen2.5 1.5B Instruct. Client transcription uses [Transformers.js](https://huggingface.co/docs/transformers.js) and [Whisper base English](https://huggingface.co/Xenova/whisper-base.en). External code and model files are requested only on demand. A small model can make mistakes, especially in Persian. The optional server sends only the task text and limited recent conversation to the configured provider, with response storage disabled. No audio files are sent to the LingoBeat server.
+The browser model uses [WebLLM](https://webllm.mlc.ai/) and Qwen2.5 Instruct (0.5B mobile or 1.5B desktop). Client transcription uses [Transformers.js](https://huggingface.co/docs/transformers.js) and [Whisper base English](https://huggingface.co/Xenova/whisper-base.en). On mobile, Whisper tiny English is tried first. External code and model files are requested only on demand. A small model can make mistakes, especially in Persian. The optional server sends only the task text and limited recent conversation to the configured provider, with response storage disabled. No audio files are sent to the LingoBeat server.
 
 For server AI, copy `.env.example` to `.env` and set `OPENAI_API_KEY` there. Restart the process. The default model is `gpt-5.4-mini`. Configure `OPENAI_MODEL` with a compatible structured-output model if needed. API usage is billed separately. Keep the key on the server. The daily shared request cap is a usage guard, not a monetary budget.
 
@@ -64,10 +75,10 @@ For multiple replicas, expose instances through a TLS load balancer, set `APP_OR
 
 ## Extend the curriculum
 
-`english.js` contains the target language, native script, voice locale, levels, stable unit and card identifiers, translations, dialogue topics and sample. The general session and review logic is in `learning.js`. For Dutch, supply a separate course pack and unique IDs, register it in `courses`, add a selector, and partition the account snapshot by language pair. Replace English-specific normalization, guided checks, prompts and the speech model. Update the server allowlist, validator and tests before enabling the new course. V1 ships English → Persian only.
+`english.js` contains the target language, native script, voice locale, levels, stable unit and card identifiers, translations, dialogue topics and sample. The graded texts, cue times and questions live in `stories.js`. Playback and game logic live in `library.js` and `play.js`. The general session and review logic is in `learning.js`. For Dutch, supply a separate course pack and unique IDs, register it in `courses`, add a selector, and partition the account snapshot by language pair. Replace English-specific normalization, guided checks, prompts and the speech model. Update the server allowlist, validator and tests before enabling the new course. This release ships English → Persian only.
 
 ## Verification
 
-`npm test` exercises the course, scheduling, signed-in API against temporary SQLite, optimistic writes, simulated model requests, PDF layout logic, note persistence, scripted conversations, tab capture lifecycle, simulated speech and translation failures, recording recovery and all main view renderers in a lightweight test harness. It does not launch a graphical browser, use a physical microphone, call a paid model or run PostgreSQL. Check those integrations in the target environment before a public launch.
+`npm test` exercises the course, scheduling, signed-in API against temporary SQLite, optimistic writes, simulated model requests, PDF layout logic, note persistence, scripted conversations, tab capture lifecycle, simulated speech and translation failures, recording recovery, reader and quiz progress, film captions, mobile media ranges, game review queues and all main view renderers in a lightweight test harness. It does not launch a graphical browser, use a physical microphone, call a paid model or run PostgreSQL. Check those integrations in the target environment before a public launch.
 
 The practice design draws on [retrieval practice with foreign-language vocabulary](https://pubmed.ncbi.nlm.nih.gov/18276894/) and [spaced retrieval](https://pubmed.ncbi.nlm.nih.gov/21574747/). Scheduling intervals are product defaults. The original course, illustrations and sample text are included in this repository. Icon credits are in [LUCIDE-LICENSE.txt](LUCIDE-LICENSE.txt).

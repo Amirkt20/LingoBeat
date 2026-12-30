@@ -9,10 +9,12 @@ const scripts=[]
 const html=read('index.html').replace(/<script defer src="([\w.-]+)"><\/script>/g,(_,file)=>{
   let source=read(file)
   if(file==='app.js')source=source.replaceAll('mark.svg',mark)
+  if(file==='library.js')source=source.replace(/scene-\d\.mp4/g,file=>uri(file,'video/mp4'))
   if(source.includes('</script>'))throw Error('Inline script contains a closing tag')
   scripts.push('<script>\n'+source+'\n</script>')
   return ''
 }).replace('<html lang="en">','<html lang="en" data-standalone>')
+  .replace(/  <link rel="(?:apple-touch-icon|manifest)"[^>]+>\n/g,'')
   .replace('href="mark.svg"','href="'+mark+'"')
   .replace('<link rel="stylesheet" href="styles.css">',()=>'<style>'+css+'</style>')
   .replace(/<div id="app">.*?<\/div>/,'<div id="app"></div>')

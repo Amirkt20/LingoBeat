@@ -1,6 +1,13 @@
 // Same structured task contract in the browser model and server provider.
 const Intelligence = (() => {
   const hints = [
+    [/\bmore (better|easier|faster|cheaper|harder)\b/ig,'$1','این صفت از قبل در حالت مقایسه‌ایه و نیازی به قید بیشتر نداره.'],
+    [/\b(can|must|should|could|will) (goes|wants|plays|speaks|works|starts|likes|needs)\b/i,m=>m.replace(/goes$/i,'go').replace(/s$/i,''),'بعد از فعل کمکی از شکل سادهٔ فعل اصلی استفاده می‌کنیم.'],
+    [/\b(i|we|you|they) has\b/i,'$1 have','این فاعل به شکل سادهٔ فعل داشتن نیاز داره.'],
+    [/\b(he|she|it) (doesn't|doesnt) (likes|works|plays|needs|wants)\b/i,m=>m.slice(0,-1).replace(/doesnt/i,"doesn't"),'بعد از فعل کمکی منفی، فعل اصلی به صورت ساده میاد.'],
+    [/\b(did|didn't) (i|we|you|they|he|she) went\b/i,'$1 $2 go','در این پرسش، زمان گذشته رو فعل کمکی نشون می‌ده.'],
+    [/\bdiscuss about\b/ig,'discuss','برای گفتن اینکه دربارهٔ موضوعی بحث کردیم، بعد از این فعل حرف اضافه نمی‌آد.'],
+    [/\b(i|he|she|we|they|you) arrived to (the|a|an|my|our) (office|station|airport|hotel|café|cinema)\b/i,'$1 arrived at $2 $3','برای رسیدن به یک محل مشخص، مثل ایستگاه، از حرف اضافهٔ مکان استفاده می‌شه.'],
     [/\bi am agree\b/ig,'I agree','فعل «موافق بودن» به تنهایی معنی کامل داره و به فعل کمکی نیاز نداره.'],
     [/\bi have (\d+) years?(?: old)?\b/i,"I am $1 years old",'برای گفتن سن در انگلیسی از فعل «بودن» استفاده می‌کنیم.'],
     [/\bi (?:is|are)\b/ig,'I am','برای اول شخص مفرد، شکل اول شخص فعل «بودن» رو به کار ببر.'],
@@ -31,7 +38,11 @@ const Intelligence = (() => {
       [["Would you like anything to eat?","چیزی هم برای خوردن می‌خوای؟"],["Is that to have here or to take away?","اینجا می‌خوری یا می‌بری؟"],["How would you like to pay?","چطور پرداخت می‌کنی؟"]],
       [["What was your role?","نقش تو چی بود؟"],["What was the biggest challenge?","بزرگ‌ترین چالش چی بود؟"],["What would you do differently now?","الان چه کاری رو جور دیگه انجام می‌دادی؟"]],
       [["Where are you heading?","کجا می‌ری؟"],["Which train were you hoping to catch?","می‌خواستی سوار کدوم قطار بشی؟"],["Can you travel an hour later?","می‌تونی یک ساعت دیرتر بری؟"]],
-      [["What would you like to do?","دوست داری چیکار کنیم؟"],["Where should we meet?","کجا همدیگه رو ببینیم؟"],["Would six o'clock work for you?","ساعت شش برات خوبه؟"]]
+      [["What would you like to do?","دوست داری چیکار کنیم؟"],["Where should we meet?","کجا همدیگه رو ببینیم؟"],["Would six o'clock work for you?","ساعت شش برات خوبه؟"]],
+      [["Which moment surprised you?","کدوم لحظه غافلگیرت کرد؟"],["What would you have done instead?","اگه جای شخصیت اصلی بودی چی کار می‌کردی؟"],["Can you give the story a different ending?","می‌تونی پایان متفاوتی برای داستان بگی؟"]],
+      [["Who would use it?","چه کسی ازش استفاده می‌کنه؟"],["What are you working on this week?","این هفته روی چی کار می‌کنی؟"],["How would you test it?","چطور امتحانش می‌کنی؟"]],
+      [["What time could you start?","از چه ساعتی می‌تونی شروع کنی؟"],["Could we swap another day?","می‌تونیم یه روز دیگه شیفت عوض کنیم؟"],["How should we tell our manager?","چطور به مدیرمون خبر بدیم؟"]],
+      [["What do you miss about home?","دلت برای چی توی شهر خودت تنگ شده؟"],["How do you usually get around?","معمولاً چطور رفت‌وآمد می‌کنی؟"],["Which place would you recommend?","کدوم جا رو پیشنهاد می‌کنی؟"]]
     ][scenario]
     const [reply,fa]=follow[turn%follow.length]
     if(reasons.length) corrected=corrected.charAt(0).toUpperCase()+corrected.slice(1).replace(/\bi\b/g,'I')
@@ -57,15 +68,15 @@ const Intelligence = (() => {
     return result
   }
   let engine
-  async function webModel(report) {
+  async function webModel(report,compact=false) {
     if(engine) return engine
     if(!navigator.gpu) throw new Error('این مرورگر از پردازش گرافیکی مدل پشتیبانی نمی‌کنه. نسخهٔ جدید کروم یا مدل سرور رو امتحان کن.')
     report('Connecting to the model library…')
     const {CreateMLCEngine}=await import('https://esm.run/@mlc-ai/web-llm@0.2.89')
     const adapter=await navigator.gpu.requestAdapter()
     if(!adapter) throw new Error('پردازندهٔ گرافیکی در دسترس نیست. از حالت تمرینی یا سرور استفاده کن.')
-    const model='Qwen2.5-1.5B-Instruct-'+(adapter.features.has('shader-f16')?'q4f16':'q4f32')+'_1-MLC'
-    engine=await CreateMLCEngine(model,{initProgressCallback:p=>report(p.text)})
+    const model=(compact?'Qwen2.5-0.5B-Instruct-':'Qwen2.5-1.5B-Instruct-')+(adapter.features.has('shader-f16')?'q4f16':'q4f32')+'_1-MLC'
+    engine=await CreateMLCEngine(model,{initProgressCallback:p=>report(p.text)},compact?{context_window_size:2048}:{})
     return engine
   }
   async function ask(mode,kind,input,report) {

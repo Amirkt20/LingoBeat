@@ -142,7 +142,11 @@ const english = {
     ['At a café','Welcome! What can I get you today?', 'خوش اومدی! امروز چی برات بیارم؟'],
     ['Job interview','Tell me about a project you enjoyed working on.', 'از پروژه‌ای بگو که از کار کردن روش لذت بردی.'],
     ['Travel','Your train is delayed. What would you like to ask at the desk?', 'قطارت تأخیر داره. از مسئول باجه چی می‌خوای بپرسی؟'],
-    ['Making plans','Are you free this weekend? Let’s plan something.', 'این آخر هفته وقت داری؟ بیا یه برنامه‌ای بچینیم.']
+    ['Making plans','Are you free this weekend? Let’s plan something.', 'این آخر هفته وقت داری؟ بیا یه برنامه‌ای بچینیم.'],
+    ['Story club','Tell me about a story or film you just finished.', 'از داستان یا فیلمی که همین الان تموم کردی برام بگو.'],
+    ['At university','Could you explain your project in two sentences?', 'می‌تونی پروژه‌ات رو توی دو جمله توضیح بدی؟'],
+    ['At work','Can you cover my shift this Friday?', 'می‌تونی این جمعه به‌جای من شیفت وایسی؟'],
+    ['New in town','What has surprised you most since you moved here?', 'از وقتی به اینجا اومدی چی از همه بیشتر غافلگیرت کرده؟']
   ],
   sample: [
     ['I left my plans on the kitchen table.', 'برنامه‌هام رو روی میز آشپزخونه جا گذاشتم.'],
