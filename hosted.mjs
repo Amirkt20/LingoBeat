@@ -25,7 +25,7 @@ async function boundedJSON(request){
 }
 export async function tutorEndpoint(request,env,provider=completeTask){
   const url=new URL(request.url),kind=url.pathname.slice(5)
-  if(!['tutor','chat','translate'].includes(kind))return problem('Not found',404)
+  if(!['tutor','chat','translate','realtime','review'].includes(kind))return problem('Not found',404)
   if(!request.headers.get('oai-authenticated-user-id'))return json({code:'signin',error:'برای استفاده از مدل آنلاین وارد حساب خصوصی شو.'},401)
   const ready=!!(env.OPENAI_API_KEY&&env.DB)
   if(kind==='tutor'&&request.method==='GET')return json({service:'lingobeat',ai:ready})
@@ -36,9 +36,11 @@ export async function tutorEndpoint(request,env,provider=completeTask){
   try{data=await boundedJSON(request)}catch{return problem('Invalid data',400)}
   if(!validTask(kind,data))return problem('پیام طولانی یا نامعتبره. متن رو کوتاه‌تر کن.',400)
   const now=Date.now()
-  // Two shared counters only. No chat, audio, user IDs or notes in the database.
+  // Aggregate counters only. No chat, audio, user IDs or notes in the database.
   try{
-    for(const [slot,ms,max] of [['minute',60000,40],['day',86400000,500]]){
+    const limits=[['minute',60000,40],['day',86400000,500]]
+    if(kind==='realtime')limits.push(['live-minute',60000,3],['live-day',86400000,20])
+    for(const [slot,ms,max] of limits){
       const row=await env.DB.prepare(quotaSQL).bind(slot,Math.floor(now/ms),max).first()
       if(!row)return problem('ظرفیت فعلی سرویس تکمیل شده. بعداً امتحان کن.',429)
     }

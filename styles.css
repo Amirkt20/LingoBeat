@@ -850,3 +850,97 @@ input,textarea,select{font-size:16px}
  .tutor-chat .chat-head .round{width:32px}
  .coach-tabs button{font-size:13px}
 }
+
+/* Speaking rooms */
+.speech-tabs{display:flex;align-items:center;gap:6px;margin:-6px 0 24px;border-bottom:1px solid var(--line);overflow-x:auto}
+.speech-tabs button{font-size:14px;font-weight:600;white-space:nowrap;flex-shrink:0;min-height:44px;color:var(--muted);padding:4px 17px 12px;border-bottom:2px solid transparent}
+.speech-tabs button:hover,.speech-tabs button.selected{color:var(--mint);border-bottom-color:currentColor}
+.speech-tabs button:nth-child(2)::before{content:'';height:6px;width:6px;border-radius:100%;background:var(--mint)}
+.speech-room,.rtc-select{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.speech-room .panel,.speech-room label,.exam-now,.live-log,.live-layout .stack{min-width:0}
+.practice-source,.exam-now{background:radial-gradient(ellipse at 10% 0%,#22423f,transparent 58%),var(--panel)}
+.speech-quote{font-size:clamp(23px,2.4vw,32px);line-height:1.28;text-wrap:pretty;padding:8px 0}
+.practice-source .row{align-items:flex-end}
+.practice-source .row label{flex:1}
+.practice-source .row .link{min-height:43px}
+.practice-source .row select{width:100%}
+.rtc-select{gap:10px;text-align:left;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.rtc-select label{min-width:0}
+.rtc-select select{padding:10px 6px;font-size:14px}
+.rtc-time,.exam-clock,.exam-summary,.part-line strong,.speech-grid b,#rec-clock{font-variant-numeric:tabular-nums}
+.rtc-controls{gap:12px}
+.rtc-controls .row{gap:8px}
+.rtc-controls .row button{flex:1;padding:12px 6px}
+.live-layout .stage{gap:18px}
+.live-log .section-head,.exam-now .section-head,.speech-room .section-head{margin:0;flex-wrap:wrap}
+.live-log>.hint{margin-top:auto}
+#rtc-captions{overflow-y:auto;min-height:135px;max-height:46dvh;display:flex;flex-direction:column;gap:20px;overscroll-behavior:contain}
+.caption-turn{padding-left:16px;border-left:2px solid var(--mint);line-height:1.6}
+.caption-turn.mine{border-left-color:#bea5ec}
+.caption-turn small{color:var(--mint)}
+.caption-turn.mine small{color:#ceb4ff}
+.caption-turn p{margin-top:5px}
+.playback audio,.exam-row audio{width:100%;display:block}
+.speech-wave{height:74px;display:flex;align-items:center;gap:2px}
+.speech-wave i{background:var(--mint);border-radius:4px;flex:1}
+.speech-wave .gap{background:#ffcf61;min-height:15%}
+.speech-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.speech-grid>div{display:flex;flex-direction:column;align-items:center;gap:4px;background:#13191c;text-align:center;padding:15px 3px}
+.speech-grid b{color:var(--mint);font-size:clamp(18px,2vw,24px)}
+.speech-grid span{font-size:12px;color:#b8c2c6}
+.target-ipa,.phoneme i{font-family:"Lucida Sans Unicode","DejaVu Sans",Arial,sans-serif;font-style:normal}
+.target-ipa{color:var(--mint);font-size:25px;word-spacing:6px;line-height:1.5;overflow-wrap:anywhere}
+.phonemes{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.phoneme{display:grid;justify-items:center;gap:4px;padding:10px 8px;border-radius:12px;background:#101719;border:1px solid #303d40}
+.phoneme span{display:flex;font-size:17px}
+.phoneme i{width:22px}
+.phoneme .hit{color:var(--mint)}
+.phoneme .miss{color:#ffd27b;background:#463923;border-radius:5px}
+.phoneme:hover{border-color:var(--mint)}
+.speech-tip,.part-line+.part-line{border-top:1px solid var(--line);padding-top:16px}
+.speech-tip .hint{display:block;margin-top:5px}
+.part-line{display:grid;grid-template-columns:32px 1fr auto;align-items:start;gap:12px}
+.part-line b{border-radius:100%;background:#213e37;color:var(--mint);width:32px;line-height:32px;text-align:center}
+.part-line .hint{margin-top:7px}
+.exam-now{max-width:780px;margin:0 auto}
+.exam-clock{font-size:28px;letter-spacing:-.04em}
+.exam-now .bar{height:4px;background:#364344}
+.exam-prompt{padding:clamp(12px,3vw,32px) 0}
+.exam-prompt ul{list-style-type:circle;padding-left:22px;line-height:1.9;margin:0}
+.exam-now .row{justify-content:space-between}
+.exam-notes{white-space:pre-wrap;background:#10191bad;border-radius:12px;padding:12px}
+.exam-summary{display:flex;align-items:center;gap:15px;padding-top:12px;border-top:1px solid var(--line)}
+.exam-summary span{font-size:14px;color:var(--muted);flex:1}
+.exam-row summary{cursor:pointer;padding:12px 0;overflow-wrap:anywhere}
+.exam-row{border-top:1px solid var(--line)}
+.exam-row .stack{padding:10px 0}
+@media(min-width:1000px){
+  .live-layout{grid-template-columns:minmax(325px,37%) minmax(0,1fr)}
+  .live-layout .stage-face{max-width:165px}
+}
+@media(max-width:850px){
+  .speech-room{grid-template-columns:minmax(0,1fr);gap:14px}
+  .speech-tabs{gap:2px}
+  .speech-tabs button{padding-inline:10px}
+  .speech-room textarea,.exam-row textarea,.exam-now textarea,.speech-room select,.rtc-select select{font-size:16px}
+}
+@media(max-width:570px){
+  .speech-tabs{justify-content:space-between;margin:0 0 14px;gap:0}
+  .speech-tabs button{font-size:clamp(11px,3.35vw,14px);padding:5px 3px 8px;gap:3px}
+  .speech-room .padded,.exam-now,.live-log{padding:17px}
+  .speech-room .stack,.exam-now,.exam-prompt{gap:13px}
+  .exam-now .row .primary{flex:1}
+  .speech-wave{gap:1px}
+  .exam-clock{font-size:22px}
+  .live-layout .stage{gap:12px;padding:20px 14px 14px}
+  #rtc-captions{max-height:34dvh}
+  .part-line{grid-template-columns:27px 1fr auto;gap:9px}
+  .part-line b{width:27px;line-height:27px}
+}
+.phoneme i.stressed{text-decoration:underline;text-underline-offset:3px}
+.phoneme{max-width:100%;overflow-x:auto}
+.phoneme span{min-width:0}
+.phoneme i{flex:none}
+.exam-now .bar{margin:0}
+#rtc-caption-note:empty{display:none}
+.caption-turn .link{margin:6px 12px 0 0}

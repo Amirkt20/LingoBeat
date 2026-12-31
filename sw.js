@@ -1,7 +1,7 @@
 // Static public code only. Never cache requests for accounts, notes, models or learner uploads.
-const BUILD='2.1.1-2'
+const BUILD='2.2.0-1'
 const KEY='lingobeat-shell-'+BUILD
-const ASSETS='index.html mark.svg styles.css icons.js english.js stories.js learning.js intelligence.js audio.js notebook-pdf.js app.js practice.js studio.js personal.js library.js play.js tutor-engine.js conversation.js character.js tutor-voice.js tutor.js start.js london.webp studio.webp covers.webp frames.webp icon-180.png icon-192.png icon-512.png app.webmanifest'.split(' ')
+const ASSETS='index.html mark.svg styles.css icons.js english.js stories.js learning.js intelligence.js audio.js notebook-pdf.js app.js practice.js studio.js personal.js library.js play.js tutor-engine.js conversation.js character.js tutor-voice.js tutor.js speaking.js acoustics.js live.js practice-room.js exam.js start.js london.webp studio.webp covers.webp frames.webp icon-180.png icon-192.png icon-512.png app.webmanifest'.split(' ')
 const MOVIES=['scene-0.mp4','scene-1.mp4','scene-2.mp4']
 const base=new URL('./',self.location.href)
 const urlFor=name=>new URL(name,base).href

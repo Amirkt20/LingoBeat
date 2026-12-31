@@ -100,7 +100,7 @@ function voiceControls(){
   const busy=chat.busy||preparing
   const active=phase!=='idle'
   if(!coachReady())return setupBox()
-  if(inCall)return btn('voice-end',icon('MicOff',19)+'End voice chat','danger full')
+  if(inCall)return (phase==='speaking'?btn('turn-mic',icon('Mic',18)+'Interrupt tutor','primary full'):'')+btn('voice-end',icon('MicOff',19)+'End voice chat','danger full')
   if(busy)return btn('voice-end',icon('X',17)+'Stop reply','subtle full')
   if(phase==='next')return btn('voice-end',icon('MicOff',19)+'End voice chat','danger full')
   if(active)return btn('turn-mic',icon(phase==='recording'||phase==='listening'?'Check':'X',19)+(['recording','listening'].includes(phase)?'Finish turn':'Stop'),'subtle full')
@@ -140,7 +140,7 @@ views.tutor=()=>{
   const locked=chat.busy||preparing?'disabled':''
   const role=Coach.styles[c.style]+' · '+state.level
   const reviewCount=chat.turns.filter(t=>t.correction).length
-  return heading('AI Tutor','Speak English at your own pace. Review corrections in Persian.',tutorModeButton())+
+  return heading('AI Tutor','Speak English at your own pace. Review corrections in Persian.',tutorModeButton())+speakingTabs()+
   `<div class="talk-layout">
   <section class="panel stage" id="coach-stage" data-phase="idle">
     <div class="coach-card">

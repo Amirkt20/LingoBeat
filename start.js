@@ -63,7 +63,7 @@ let checkingCloud=false
 function cloudAccess(){
   if(!isHosted())return ''
   if(checkingCloud)return '<p class="hint" role="status">Checking OpenAI access…</p>'
-  const route=screenId==='music'?'music':'tutor'
+  const route=['music','live','ielts'].includes(screenId)?screenId:'tutor'
   const note=typeof navigator!=='undefined'&&navigator.onLine===false?'برای مدل آنلاین به اینترنت وصل شو. تمرین روی دستگاه در دسترسه.':'ارتباط با سرور برقرار نشد. اگر ورودت منقضی شده، دوباره وارد شو. با ورود دوباره، گفت‌وگوی باز پاک می‌شه.'
   return `<div class="stack">${fa(note,'hint')}<div class="row">${btn('check-cloud','Retry connection','subtle')}<a class="link" href="/signin-with-chatgpt?return_to=%2F%23${route}" target="_top">Sign in with ChatGPT</a></div></div>`
 }
@@ -79,6 +79,8 @@ async function checkCloud(){
     const slot=$('#voice-cta')
     if(slot)slot.innerHTML=setupBox()
   }
+  if(screenId==='live'&&!Live.active())redraw()
+  if(screenId==='ielts'&&Exam.finished())redraw()
   const dialog=$('#dialog')
   if(dialog?.open&&dialog.querySelector?.('[data-cloud-choice]')){
     if(screenId==='tutor')tutorModes()

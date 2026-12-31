@@ -144,7 +144,7 @@ const AudioLab = (() => {
     return segments
   }
   async function transcribe(blob,report,light=false){
-    const samples=await decode(blob,report)
+    const samples=blob instanceof Float32Array?blob:await decode(blob,report)
     const name=light?'Xenova/whisper-tiny.en':'Xenova/whisper-base.en'
     const asr=await load('automatic-speech-recognition',name,report)
     report('Listening · '+Math.ceil(samples.length/16000)+' seconds of audio')
@@ -228,5 +228,5 @@ const AudioLab = (() => {
       await ctx.close()
     }
   }
-  return {speak,dictate,cancel,record,transcribe,persian,browserSpeech,supportsTrack,extract}
+  return {speak,dictate,cancel,record,decode,transcribe,persian,browserSpeech,supportsTrack,extract}
 })()

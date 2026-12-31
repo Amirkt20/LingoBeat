@@ -90,10 +90,11 @@ export function application(db,{key=process.env.OPENAI_API_KEY,origin=process.en
       const row=await db.write(user.id,body.version,body.state)
       return row?json(row):error('Changed on another device. Export unsaved notes before reloading.',409)
     }
-    if(route==='chat'||route==='translate'){
+    if(['chat','translate','realtime','review'].includes(route)){
       if(!ai)return error('Server AI is not configured.',503)
       if(!validTask(route,body))return error('Invalid task')
       if(!await db.limit(user.id,40,60000)||!await db.limit('all-ai',Number(process.env.AI_DAILY_LIMIT||500),86400000))return error('ظرفیت فعلی سرویس تکمیل شده. بعداً امتحان کن.',429)
+      if(route==='realtime'&&(!await db.limit('live-'+user.id,3,60000)||!await db.limit('live-day-'+user.id,20,86400000)))return error('سقف تماس زنده پر شده. کمی بعد دوباره امتحان کن.',429)
       try{return json(await provider(route,body,key))}
       catch(err){const {status,...info}=providerFailure(err);return json(info,status)}
     }

@@ -67,6 +67,10 @@ function go(name) {
   if(name==='game'&&!game)name='games'
   if((name==='reader'||name==='quiz')&&!reading)name='library'
   if(name==='clip'&&!ownClip)name='films'
+  if(speakingRoutes.includes(screenId)&&screenId!=='tutor'){
+    if(screenId===name){closeDialog();return}
+    leaveSpeaking()
+  }
   if(screenId==='tutor'&&name!=='tutor')endTutor()
   closeDialog()
   AudioLab.cancel()
@@ -85,6 +89,7 @@ function go(name) {
   window.scrollTo(0,0)
 }
 function sectionId(){
+  if(speakingRoutes.includes(screenId))return 'tutor'
   if(['reader','quiz'].includes(screenId))return reading?.book.kind==='film'?'films':'library'
   return ({lesson:'lessons',placement:'lessons',game:'games',clip:'films'})[screenId]||screenId
 }

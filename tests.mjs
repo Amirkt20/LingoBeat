@@ -124,14 +124,15 @@ test('PDF export builds a paged PDF and points to a valid cross-reference table'
 
 // Exercise production renderers and handlers without a browser or external account.
 export async function harness({stubModels=false}={}){
-  const nodes={},store={}
+  const nodes={},store={},listeners={}
   function node(selector){
     if(selector==='#track')return null
     return nodes[selector]??={innerHTML:'',style:{},open:false,showModal(){this.open=true},close(){this.open=false},setAttribute(){},addEventListener(){},classList:{add(){},remove(){}},focus(){},scrollTo(){}}
   }
   const context=createContext({
     console,crypto,AbortController,AbortSignal,Blob,Response,ReadableStream,location:{hash:'',protocol:'file:'},history:{pushState(a,b,x){context.location.hash=x}},
-    document:{querySelector:node,querySelectorAll:()=>[],addEventListener(){}},
+    document:{querySelector:node,querySelectorAll:()=>[],addEventListener(name,fn){(listeners[name]??=[]).push(fn)},
+      emit(name,target){for(const fn of listeners[name]||[])fn({target})}},
     window:{addEventListener(){},scrollTo(){}},URL,localStorage:{getItem:k=>store[k],setItem:(k,v)=>{store[k]=v}},
     clearTimeout(){},setTimeout(){},FormData
   })
@@ -148,7 +149,7 @@ test('all screens render and every visible button is wired',async()=>{
   const {run,nodes}=await harness()
   assert.match(nodes['#app'].innerHTML,/Making plans/)
   const actions=run('Object.keys(actions)')
-  for(const view of ['library','films','games','lessons','cards','music','tutor','notes','progress','settings','home']){
+  for(const view of ['library','films','games','lessons','cards','music','tutor','live','pronunciation','fluency','ielts','notes','progress','settings','home']){
     run(`go('${view}')`)
     const html=nodes['#app'].innerHTML
     assert.ok(html.includes('<main data-screen="'+view+'">'))
@@ -588,4 +589,257 @@ test('a cached private app can recover from an expired login without uploading t
   assert.equal(run('tutorMode'),'device')
   run("closeDialog();hasAI=hostedAI=false;go('music');actions['music-mode']()")
   assert.match(nodes['#dialog'].innerHTML,/return_to=%2F%23music/)
+})
+
+import Acoustics from './acoustics.js'
+const rtcInput={profile:conversationInput.profile,voice:'marin',feedback:'now',speed:.92,level:'B1',topic:'Everyday life',
+  sdp:'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 12:34\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n'}
+test('WebRTC negotiation pins the voice API, validates audio-only offers and never returns a key',async()=>{
+  for(const other of [{sdp:''},{speed:-3},{voice:'clone'},{model:'other'},{sdp:rtcInput.sdp+'m=video 9\r\n'},{profile:{...rtcInput.profile,extra:1}}])
+    assert.equal(validTask('realtime',{...rtcInput,...other}),false)
+  const result=await modelResult('realtime',rtcInput,'test-only',async(url,init)=>{
+    assert.equal(url,'https://api.openai.com/v1/realtime/calls')
+    assert.equal(init.headers.Authorization,'Bearer test-only')
+    assert.equal(init.body.get('sdp'),rtcInput.sdp)
+    const s=JSON.parse(init.body.get('session'))
+    assert.equal(s.model,'gpt-realtime-2.1-mini')
+    assert.equal(s.audio.input.turn_detection.interrupt_response,true)
+    assert.equal(s.audio.input.turn_detection.type,'semantic_vad')
+    assert.equal(s.audio.output.voice,'marin')
+    assert.equal(s.audio.input.turn_detection.create_response,true)
+    assert.match(s.instructions,/Maya/)
+    return new Response('v=0\r\nm=audio 9\r\n')
+  })
+  assert.deepEqual(result,{sdp:'v=0\r\nm=audio 9\r\n'})
+  await assert.rejects(modelResult('realtime',rtcInput,'test-only',async()=>Response.json({error:{code:'credit_balance_exhausted',message:'test-only'}},{status:429})),e=>e.code==='balance'&&!e.message.includes('test-only'))
+})
+test('real-time startup requires sign-in and limits extra requests even with a valid session',async t=>{
+  const {request}=await setup(t,async(kind)=>({kind}))
+  assert.equal((await request('/api/realtime',rtcInput)).status,401)
+  const r=await request('/api/register',{username:'rtc_learner',password:'Example_password_123'})
+  const cookie=r.headers.get('set-cookie')
+  for(let i=0;i<3;i++)assert.equal((await request('/api/realtime',rtcInput,cookie)).status,200)
+  assert.equal((await request('/api/realtime',rtcInput,cookie)).status,429)
+})
+test('hosted audio negotiation enforces identity and protected aggregate counters',async()=>{
+  const counts={}
+  const env={DB:{prepare(){return {bind(slot,t,max){return {first(){counts[slot]=(counts[slot]||0)+1;return counts[slot]<=max}}}}}},OPENAI_API_KEY:'fake'}
+  const call=(user,origin='https://unit.example')=>tutorEndpoint(new Request('https://unit.example/api/realtime',{method:'POST',
+    headers:{origin,'content-type':'application/json','oai-authenticated-user-id':user},body:JSON.stringify(rtcInput)}),env,
+    async kind=>{assert.equal(kind,'realtime');return {sdp:'answer'}})
+  assert.equal((await call('')).status,401)
+  assert.equal((await call('owner','https://other.example')).status,403)
+  for(let i=0;i<3;i++)assert.deepEqual(await (await call('owner')).json(),{sdp:'answer'})
+  assert.equal((await call('owner')).status,429)
+  assert.equal(counts['live-day'],3)
+})
+test('review accepts only transcript evidence, removes invented quotations and rejects audio fields',async()=>{
+  const input={mode:'exam',timed:true,turns:[{part:2,question:'Who taught you?',answer:'My friend teach me.',pauses:4,seconds:30}]}
+  const review={fluency:'شرح',vocabulary:'شرح',grammar:'شرح',pronunciation:'شرح',original:'a made-up quote',improved:'invented',explanation:'شرح',drill:'When?'}
+  assert.equal(validTask('review',{...input,turns:[{...input.turns[0],file:'audio'}]}),false)
+  assert.equal(validTask('review',{...input,turns:[]}),false)
+  const mock=async(url,init)=>{
+    const task=JSON.parse(init.body)
+    assert.equal(task.store,false);assert.equal(task.text.format.strict,true)
+    assert.equal(task.text.format.name,'review')
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(review)}]}]})
+  }
+  assert.equal((await modelResult('review',input,'fake',mock)).original,'')
+  review.original='My friend teach me.'
+  assert.deepEqual(await modelResult('review',input,'fake',mock),review)
+})
+test('acoustic analysis trims leading and trailing room tone, separates short gaps and measures only transcribed takes',()=>{
+  const pcm=new Float32Array(16000*6)
+  pcm.fill(.12,8000,40000);pcm.fill(.11,52000,84000)
+  pcm.fill(.00001,56000,57500)
+  const analysis=Acoustics.timing(pcm)
+  assert.equal(analysis.pauses.length,1)
+  assert.ok(Math.abs(analysis.pauses[0].length-.75)<.03)
+  const m=Acoustics.metrics([{analysis,text:"Um I I don't know. Well, um, how are you?"},{analysis,text:''}])
+  assert.equal(m.fillers,2);assert.equal(m.repeated,1);assert.equal(m.covered,1)
+  assert.equal(m.pauses,2);assert.ok(m.articulation>m.wpm)
+  assert.equal(Acoustics.metrics([{analysis,text:''}]).wpm,null)
+  assert.throws(()=>Acoustics.timing(new Float32Array(48000)))
+  assert.throws(()=>Acoustics.timing(new Float32Array(48000).fill(.2)))
+})
+test('phoneme CTC folds repeats, accepts timing blanks and aligns additions and omissions',()=>{
+  const ids=[40,35,35,40,35,41,34,42],data=new Float32Array(ids.length*43)
+  ids.forEach((v,i)=>data[43*i+v]=12)
+  const heard=Acoustics.decodePhones({data,dims:[1,ids.length,43]})
+  assert.deepEqual(heard.map(h=>h.p),['W','W','V'])
+  assert.equal(heard[0].time,.02)
+  const target=Acoustics.target(4,false)
+  const other=Acoustics.target(4,true)
+  assert.ok(Acoustics.align(target,other).edits>=3)
+  assert.equal(Acoustics.align(target,target).matches,target.length)
+  assert.equal(Acoustics.align(target,[]).edits,target.length)
+  assert.equal(Acoustics.align(target,[{p:'SH'},...target]).edits,1)
+  for(const [i,d] of Acoustics.drills.entries())for(const uk of [false,true]){
+    const goal=Acoustics.target(i,uk)
+    assert.ok(goal.every(g=>g.text&&Acoustics.ipa[g.p]))
+    assert.equal(new Set(goal.map(g=>g.word)).size,d[1].split(' ').length)
+  }
+})
+async function voiceHarness(){
+  const h=await harness()
+  h.run(`
+    let returned,listener,cancelled=false,clock=10000,sent=[],openCalls=0,stops=0
+    Date.now=()=>clock
+    function setInterval(cb){listener=cb;return 7}
+    function clearInterval(){cancelled=true}
+    let micTrack={enabled:true,stop(){stops++}},inputStream={getTracks:()=>[micTrack],getAudioTracks:()=>[micTrack]}
+    microphone.open=async()=>inputStream
+    window.MediaRecorder=class{start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob(['mock'])});this.onstop()}}
+    var MediaRecorder=window.MediaRecorder
+    let peer,channel,player
+    document.body={appendChild(){}}
+    document.createElement=()=>player={setAttribute(){},pause(){},remove(){},async play(){}}
+    window.RTCPeerConnection=class{
+      constructor(){peer=this}
+      addTrack(t){this.track=t}
+      createDataChannel(){return channel={readyState:'open',send(s){sent.push(JSON.parse(s))},close(){this.closed=true}}}
+      createOffer(){return {sdp:'offer'}}
+      setLocalDescription(){}
+      setRemoteDescription(obj){this.remote=obj;channel.onopen()}
+      close(){this.closed=true}
+    }
+    var RTCPeerConnection=window.RTCPeerConnection
+    function emit(type,props={}){channel.onmessage({data:JSON.stringify({type,...props})})}
+    var fetch=async(path,init)=>{openCalls++;returned=JSON.parse(init.body);return Response.json({sdp:'answer'})}
+    hasAI=hostedAI=true;go('live')
+  `)
+  return h
+}
+test('live call responds to barge-in, supports a manual cut, ignores stale captions and closes media',async()=>{
+  const {run,nodes}=await voiceHarness()
+  await run("actions['live-start']()")
+  assert.equal(run('peer.remote.sdp'),'answer')
+  assert.equal(run('sent[0].type'),'session.update')
+  assert.equal(run('returned.voice'),'marin')
+  run(`emit('response.created',{response:{id:'r1'}});emit('output_audio_buffer.started',{response_id:'r1'})
+    emit('response.output_audio_transcript.delta',{response_id:'r1',delta:'Good'})
+    actions['live-cut']()
+    emit('response.output_audio_transcript.done',{response_id:'r1',transcript:'Good morning, long speech'})
+  `)
+  assert.equal(run('sent.slice(2).map(s=>s.type).join()'),'response.cancel,output_audio_buffer.clear')
+  assert.ok(run('player.muted'))
+  assert.doesNotMatch(nodes['#rtc-captions'].innerHTML,/long speech/)
+  run(`emit('response.created',{response:{id:'r2'}})
+    emit('response.output_audio_transcript.delta',{response_id:'r2',delta:'What happened?'})
+    emit('input_audio_buffer.speech_started',{item_id:'u1'})
+    emit('input_audio_buffer.speech_stopped',{item_id:'u1'})
+    emit('response.created',{response:{id:'r3'}})
+    emit('response.output_audio_transcript.done',{response_id:'r3',transcript:'How did you get there?'})
+    emit('conversation.item.input_audio_transcription.completed',{item_id:'u1',transcript:'I caught the train.'})
+    actions['live-mute']('',{})
+  `)
+  assert.equal(run('micTrack.enabled'),false)
+  assert.equal(run('player.muted'),false)
+  assert.equal(run('Live.payload().turns[0].question'),'What happened?')
+  assert.equal(run('Live.payload().turns[0].answer'),'I caught the train.')
+  assert.equal(run('sent.length'),4)
+  assert.match(nodes['#rtc-captions'].innerHTML,/interrupted/)
+  run("go('fluency')")
+  assert.equal(run('stops'),1);assert.ok(run('peer.closed&&channel.closed&&cancelled&&!Live.active()'))
+  assert.equal(run('Live.payload().turns.length'),0)
+})
+test('rejected balance, 10-minute limit and late microphone permission clean up without redial',async()=>{
+  const {run,nodes}=await voiceHarness()
+  const pending=run("let wake;microphone.open=()=>new Promise(r=>wake=r);actions['live-start']()")
+  run("actions['live-end']();wake(inputStream)")
+  await pending
+  assert.equal(run('stops'),1);assert.equal(run('openCalls'),0)
+  await run("microphone.open=async()=>inputStream;actions['live-start']()")
+  run('clock+=600000;listener()')
+  assert.ok(run('!Live.active()'));assert.equal(run('stops'),2)
+  await run(`fetch=async()=>{openCalls++;return Response.json({error:'اعتبار تموم شده',code:'balance'},{status:429})};actions['live-start']()`)
+  assert.equal(run('openCalls'),2);assert.equal(run('stops'),3)
+  assert.match(nodes['#view'].innerHTML,/اعتبار تموم شده/)
+})
+test('full IELTS rehearsal times all five intervals and keeps private notes out of the report',async()=>{
+  const {run,nodes}=await voiceHarness()
+  await run("go('ielts');actions['exam-text']()")
+  assert.match(nodes['#view'].innerHTML,/INTRODUCTION/)
+  for(const [sec,expect] of [[270,'PREPARATION'],[60,'INDIVIDUAL LONG TURN'],[120,'ROUNDING OFF'],[30,'DISCUSSION'],[270,'Speaking review']]){
+    if(sec===60)run("document.emit('input',{id:'cue-notes',value:'private-keywords'})")
+    else run("document.emit('input',{id:'exam-answer',value:'I learned to cook because my friend showed me.'})")
+    run('clock+='+sec*1000+';listener()')
+    assert.match(nodes['#view'].innerHTML,new RegExp(expect))
+  }
+  assert.equal(run('Exam.finished()'),true)
+  assert.ok(run('cancelled'))
+  assert.match(nodes['#view'].innerHTML,/12:30/)
+  assert.match(nodes['#view'].innerHTML,/Four criteria/)
+  assert.doesNotMatch(JSON.stringify(run('Exam.payload()')),/notes|url|blob|private-keywords/i)
+  assert.equal(run('Exam.payload().turns.length'),4)
+  assert.ok(validTask('review',run('Exam.payload()')))
+})
+test('IELTS recording waits for the examiner and ends safely when sent to background',async()=>{
+  const {run,nodes}=await voiceHarness()
+  run(`let spoken;window.SpeechSynthesisUtterance=class{constructor(t){this.text=t}}
+    window.speechSynthesis={speak(u){spoken=u},cancel(){}}
+    go('ielts')`)
+  await run("actions['exam-start']()")
+  assert.match(nodes['#view'].innerHTML,/Examiner speaking/)
+  run("spoken.onend();clock+=7200")
+  assert.match(nodes['#view'].innerHTML,/Recording your answer/)
+  await run("actions['exam-next']()")
+  assert.match(nodes['#view'].innerHTML,/Do you work/)
+  run('Exam.suspend()')
+  assert.equal(run('Exam.finished()'),true)
+  assert.match(nodes['#view'].innerHTML,/SHORTENED MOCK/)
+  assert.match(nodes['#view'].innerHTML,/blob:/)
+  assert.ok(run('stops>=1&&cancelled'))
+  run("go('tutor')")
+  assert.equal(run('Exam.finished()'),false)
+})
+
+test('custom phrases use dictionary stress, never interpolate markup and count extra phones separately',async()=>{
+  const example=Acoustics.lexicon.lookup("We think.",{we:'W IY1',think:'TH IH1 NG K'})
+  assert.equal(example.filter(t=>t.stress).length,2)
+  assert.equal(example[2].p,'TH')
+  assert.throws(()=>Acoustics.lexicon.lookup('constructor',{}))
+  assert.throws(()=>Acoustics.lexicon.lookup('go '.repeat(19),{go:'G OW1'}))
+  assert.throws(()=>Acoustics.lexicon.lookup('a 5',{}))
+  const {run,nodes}=await harness()
+  run("go('pronunciation');Room.practice('We think.')")
+  assert.match(nodes['#view'].innerHTML,/We think\./)
+  const html=run(`Room.compare([{p:'HH'},...${JSON.stringify(example)}],${JSON.stringify(example)},true)`)
+  assert.match(html,/6 matched · 1 different/)
+  assert.match(html,/1 extra · 0 missing · 0 changed/)
+  assert.doesNotMatch(html,/data-do="sound-slice"/)
+  assert.match(html,/stressed/)
+})
+test('unavailable optional captions do not end audio and saved captions can go to the notebook or a drill',async()=>{
+  const {run,nodes}=await voiceHarness()
+  await run("actions['live-start']()")
+  assert.equal(run("sent[0].session.audio.input.transcription.model"),'gpt-transcribe')
+  run("emit('error',{error:{event_id:'enable_captions',code:'unsupported_parameter'}})")
+  assert.equal(run('Live.active()'),true)
+  assert.match(nodes['#rtc-caption-note'].textContent,/unavailable/)
+  run(`emit('response.created',{response:{id:'r1'}})
+    emit('response.output_audio_transcript.done',{response_id:'r1',transcript:'How are things? I hope you have a minute.'})
+    actions['live-end']()
+    actions['live-keep']('0')`)
+  assert.match(nodes['#dialog'].innerHTML,/How are things/)
+  run("actions['live-pronounce']('0');actions['live-line']('How are things')")
+  assert.match(nodes['#view'].innerHTML,/How are things/)
+  assert.equal(run('Live.payload().turns.length'),0)
+})
+test('exam short-answer analysis uses local PCM, aborts on edits, and excludes audio from the AI review',async()=>{
+  const {run,nodes}=await voiceHarness()
+  run(`AudioLab.decode=async()=>{let v=new Float32Array(40000);v.fill(.1,4000,30000);return v}
+    PronunciationLexicon.get=async()=>({hello:'HH AH0 L OW1'})
+    Acoustics.recognize=async()=>['HH','AH','L','OW'].map((p,i)=>({p,time:i*.1}))
+    go('ielts')`)
+  await run("actions['exam-start']()")
+  await run("clock+=2500;actions['exam-finish']()")
+  run("document.emit('input',{dataset:{examRow:'0'},value:'Hello'})")
+  await run("actions['exam-sounds']('0',{})")
+  assert.match(nodes['#exam-sounds-0'].innerHTML,/4 matched · 0 different/)
+  assert.doesNotMatch(JSON.stringify(run('Exam.payload()')),/phones|goal|file|blob:|url/)
+  run("document.emit('input',{dataset:{examRow:'0'},value:'Hello there'})")
+  assert.equal(nodes['#exam-sounds-0'].innerHTML,'')
+  assert.equal(run("Exam.payload().turns[0].answer"),'Hello there')
+  run("go('home')")
 })
